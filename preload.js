@@ -6,4 +6,7 @@ contextBridge.exposeInMainWorld("kt", {
   installUpdate: () => ipcRenderer.send("install-update"),
   checkUpdate: () => ipcRenderer.send("check-update"),
   open: url => ipcRenderer.send("open", url),
+  setSettings: s => ipcRenderer.send("set-settings", s),
+  resetSettings: () => ipcRenderer.send("reset-settings"),
+  center: () => ipcRenderer.send("center"),
 });

@@ -35,6 +35,12 @@
   .banner { display:none; background:#1d2a45; border:1px solid var(--acc); border-radius:10px; padding:10px 14px; align-items:center; gap:12px; margin:12px 20px 0; }
   .banner.show { display:flex; }
   .err { color:var(--bad); }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .chk { display:flex; align-items:center; gap:8px; margin-top:8px; }
+  select { background:var(--panel2); color:var(--text); border:1px solid #2a303b; border-radius:6px; padding:7px; font:inherit; }
+  .sens { display:grid; grid-template-columns:70px 1fr 44px; gap:6px 10px; align-items:center; }
+  .sens input { width:100%; }
+  .sens b { text-align:right; font-variant-numeric:tabular-nums; }
   @media (max-width: 860px) { main { grid-template-columns:1fr; } .vals { grid-template-columns:repeat(3,1fr); } }
 </style>
 </head>
@@ -86,14 +92,29 @@
     </div>
   </section>
 
-  <section class="card full">
-    <h2>🎮 Oyunlara bağlama (opentrack)</h2>
-    <ol class="small">
-      <li><b>opentrack</b>'i kurun (ücretsiz) <button class="sec" data-open="https://github.com/opentrack/opentrack/releases/latest">İndir</button></li>
-      <li>opentrack'te <b>Input: UDP over network</b> (port 4242), <b>Output: freetrack 2.0 Enhanced</b> seçip <b>Start</b>'a basın.</li>
-      <li>Options → Shortcuts'tan <b>Center</b> için bir tuş atayın (oyunda bakışı sıfırlar). Hassasiyeti Mapping eğrilerinden ayarlayın.</li>
-      <li>Oyunda TrackIR'ı açın — <b>MSFS 2024/2020</b>, <b>Assetto Corsa</b>, ACC, DCS, ETS2, iRacing ve TrackIR destekleyen diğer oyunlar.</li>
-    </ol>
+  <section class="card">
+    <h2>🎚️ Hassasiyet</h2>
+    <div id="sens" class="sens"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="sec" id="resetBtn">Varsayılana dön</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>🎮 Oyun bağlantısı</h2>
+    <div class="row"><span class="dot" id="otRun"></span><span>opentrack (gömülü): <b id="otState">–</b></span></div>
+    <label class="chk"><input type="checkbox" id="autoOt"> opentrack'i Kafa Takip ile otomatik başlat</label>
+    <div class="row" style="margin-top:8px">
+      <span>Ortala kısayolu:</span>
+      <select id="centerKey">
+        <option value="">Yok</option>
+        <option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>F12</option>
+        <option>Pause</option><option>Scrolllock</option><option>Ctrl+Shift+C</option><option>Ctrl+Space</option>
+      </select>
+      <button id="centerBtn">Şimdi ortala</button>
+    </div>
+    <p class="muted small">Oyunda TrackIR'ı açmanız yeterli: <b>MSFS 2024/2020</b>, <b>Assetto Corsa</b>, ACC, DCS, ETS2, iRacing…
+      opentrack sistem tepsisinde (saatin yanında) gizli çalışır; ayarlarını açmak için oradaki ahtapot simgesine çift tıklayın.</p>
   </section>
 </main>
 
@@ -109,8 +130,30 @@ $("pcBtn").onclick = () => {
   $("pcBtn").className = pcOn ? "sec" : "";
 };
 
-let shownUrls = "";
+const AX = [["yaw","Yaw"],["pitch","Pitch"],["roll","Roll"],["x","X"],["y","Y"],["z","Z"]];
+$("sens").innerHTML = AX.map(([k,l]) =>
+  `<span>${l}</span><input type="range" min="0" max="6" step="0.1" id="m_${k}"><b id="mv_${k}"></b>`).join("");
+let sendT = null;
+AX.forEach(([k]) => $("m_"+k).oninput = () => {
+  $("mv_"+k).textContent = (+$("m_"+k).value).toFixed(1) + "x";
+  clearTimeout(sendT);
+  sendT = setTimeout(() => window.kt?.setSettings({ mult: Object.fromEntries(AX.map(([a]) => [a, +$("m_"+a).value])) }), 150);
+});
+$("resetBtn").onclick = () => { settingsShown = false; window.kt?.resetSettings(); };
+$("centerBtn").onclick = () => window.kt?.center();
+$("centerKey").onchange = () => window.kt?.setSettings({ centerKey: $("centerKey").value });
+$("autoOt").onchange = () => window.kt?.setSettings({ autoOpentrack: $("autoOt").checked });
+
+let shownUrls = "", settingsShown = false;
 window.kt?.onStatus(s => {
+  if (!settingsShown && s.settings) {
+    settingsShown = true;
+    AX.forEach(([k]) => { $("m_"+k).value = s.settings.mult[k]; $("mv_"+k).textContent = (+s.settings.mult[k]).toFixed(1) + "x"; });
+    $("centerKey").value = s.settings.centerKey;
+    $("autoOt").checked = s.settings.autoOpentrack;
+  }
+  $("otState").textContent = s.opentrack;
+  $("otRun").classList.toggle("ok", s.opentrack === "çalışıyor" || s.opentrack === "zaten açık");
   $("ver").textContent = "v" + s.version;
   const n = s.clients.length;
   $("srcDot").classList.toggle("ok", n > 0);

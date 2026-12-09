@@ -70,7 +70,7 @@
       <label><input type="checkbox" data-inv="z">Z</label>
     </div>
     <select id="cam"></select>
-    <div class="muted">Hassasiyet ve eğriler opentrack'ten ayarlanır. Oyundayken merkezlemek için opentrack'te bir "Center" kısayol tuşu atayın.</div>
+    <div class="muted">Hassasiyet ve ortalama kısayol tuşu bilgisayardaki Kafa Takip penceresinden ayarlanır.</div>
   </div>
 </div>
 
@@ -119,6 +119,7 @@ let ws = null;
 function connect() {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
   ws.onopen = () => $("conn").classList.add("ok");
+  ws.onmessage = e => { try { if (JSON.parse(e.data).cmd === "center") doCenter(); } catch {} };
   ws.onclose = () => { $("conn").classList.remove("ok"); setTimeout(connect, 1000); };
   ws.onerror = () => ws.close();
 }

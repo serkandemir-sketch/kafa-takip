@@ -1,6 +1,7 @@
 // Kafa Takip - ana süreç
 // iPhone/PC kamerasından gelen kafa açılarını opentrack'e (UDP 4242) iletir.
-const { app, BrowserWindow, ipcMain, shell, session } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, session, globalShortcut } = require("electron");
+const { spawn, execFile } = require("child_process");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
 const fs = require("fs");
@@ -22,7 +23,29 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 let win = null;
 const udp = dgram.createSocket("udp4");
-const state = { clients: new Map(), pkts: 0, rate: 0, last: null, errors: [] };
+const state = { clients: new Map(), pkts: 0, rate: 0, last: null, errors: [], opentrack: "kapalı" };
+const sockets = new Set();   // bağlı takip sayfaları (ortala komutu için)
+
+// ---------- ayarlar ----------
+const AXES = ["yaw", "pitch", "roll", "x", "y", "z"];
+const DEFAULTS = {
+  mult: { yaw: 3, pitch: 2.5, roll: 1, x: 1, y: 1, z: 1 },
+  centerKey: "F12",
+  autoOpentrack: true,
+};
+const SETTINGS_FILE = () => path.join(app.getPath("userData"), "settings.json");
+let settings = structuredClone(DEFAULTS);
+function loadSettings() {
+  try {
+    const s = JSON.parse(fs.readFileSync(SETTINGS_FILE(), "utf8"));
+    settings = { ...DEFAULTS, ...s, mult: { ...DEFAULTS.mult, ...(s.mult || {}) } };
+  } catch {}
+}
+function saveSettings() {
+  try { fs.writeFileSync(SETTINGS_FILE(), JSON.stringify(settings, null, 2)); } catch {}
+}
+const LIMIT = { yaw: 180, pitch: 90, roll: 180, x: 75, y: 75, z: 75 };
+const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 
 // ---------- ağ ----------
 function localIPs() {
@@ -81,19 +104,24 @@ function attachWS(server, origin) {
     const ua = req.headers["user-agent"] || "";
     const label = origin === "pc" ? "Bu PC kamerası" : /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android telefon" : "Uzak cihaz";
     state.clients.set(id, { label, ip: req.socket.remoteAddress.replace("::ffff:", ""), pkts: 0 });
+    sockets.add(ws);
     pushStatus();
     ws.on("message", buf => {
       let d;
       try { d = JSON.parse(buf.toString()); } catch { return; }
+      const out = {};
+      for (const k of AXES) {
+        const n = Number(d[k]);
+        if (!Number.isFinite(n)) return;
+        out[k] = clamp(n * (settings.mult[k] ?? 1), LIMIT[k]);
+      }
       const b = Buffer.alloc(48);
-      const v = [d.x, d.y, d.z, d.yaw, d.pitch, d.roll].map(Number);
-      if (v.some(n => !Number.isFinite(n))) return;
-      v.forEach((n, i) => b.writeDoubleLE(n, i * 8));
+      ["x", "y", "z", "yaw", "pitch", "roll"].forEach((k, i) => b.writeDoubleLE(out[k], i * 8));
       udp.send(b, OPENTRACK.port, OPENTRACK.host);
-      state.pkts++; state.last = d;
+      state.pkts++; state.last = out;
       const c = state.clients.get(id); if (c) c.pkts++;
     });
-    ws.on("close", () => { state.clients.delete(id); pushStatus(); });
+    ws.on("close", () => { sockets.delete(ws); state.clients.delete(id); pushStatus(); });
   });
 }
 
@@ -129,10 +157,130 @@ function pushStatus() {
   win.webContents.send("status", {
     clients: [...state.clients.values()].map(({ label, ip }) => ({ label, ip })),
     rate: state.rate, last: state.last, phone: state.phone || [], errors: state.errors,
-    version: app.getVersion(),
+    version: app.getVersion(), opentrack: state.opentrack, settings,
   });
 }
 
+// ---------- ortalama ----------
+function centerAll() {
+  for (const ws of sockets) { try { ws.send('{"cmd":"center"}'); } catch {} }
+}
+function registerCenterKey() {
+  globalShortcut.unregisterAll();
+  if (!settings.centerKey) return;
+  try {
+    if (!globalShortcut.register(settings.centerKey, centerAll))
+      state.errors.push(`${settings.centerKey} tuşu başka bir program tarafından kullanılıyor`);
+  } catch (e) { state.errors.push("Kısayol hatası: " + e.message); }
+}
+
+// ---------- gömülü opentrack ----------
+const OT_PROFILE = "KafaTakip.ini";
+let otProc = null;
+
+// Qt QSettings .ini kaçış kuralları (kontrol karakterleri \xNN, ardından gelen hex rakam da kaçırılır)
+function qtEscape(str) {
+  let out = "", escNext = false;
+  for (const ch of str) {
+    const c = ch.charCodeAt(0);
+    if (c < 0x20 || (escNext && /[0-9a-fA-F]/.test(ch))) { out += "\\x" + c.toString(16); escNext = true; }
+    else if (ch === "\\" || ch === '"') { out += "\\" + ch; escNext = false; }
+    else { out += ch; escNext = false; }
+  }
+  return `"${out}"`;
+}
+
+// Dosya dosya kopyalar; hedefte aynı boyutta dosya varsa atlar (çalışan/kilitli dosyalar sorun çıkarmaz)
+function copyTree(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    if (e.name === ".version") continue;
+    const s = path.join(src, e.name), d = path.join(dst, e.name);
+    if (e.isDirectory()) { copyTree(s, d); continue; }
+    try {
+      const a = fs.statSync(s), b = fs.statSync(d, { throwIfNoEntry: false });
+      if (b && b.size === a.size) continue;
+      fs.copyFileSync(s, d);
+    } catch (err) {
+      if (!fs.existsSync(d)) throw err;   // eksik dosya kopyalanamadıysa gerçek hata
+    }
+  }
+}
+
+function prepareOpentrack() {
+  const src = app.isPackaged ? path.join(process.resourcesPath, "opentrack") : path.join(__dirname, "vendor", "opentrack");
+  const dst = path.join(app.getPath("userData"), "opentrack");
+  const ver = f => { try { return fs.readFileSync(path.join(f, ".version"), "utf8"); } catch { return null; } };
+  if (!ver(src)) return null;
+  if (ver(dst) !== ver(src) || !fs.existsSync(path.join(dst, "opentrack.exe"))) {
+    // ayar klasörünü (ini) koruyarak kopyala/güncelle; sürüm damgası en son yazılır
+    fs.rmSync(path.join(dst, ".version"), { force: true });
+    copyTree(src, dst);
+    fs.copyFileSync(path.join(src, ".version"), path.join(dst, ".version"));
+  }
+  fs.writeFileSync(path.join(dst, "portable.txt"), "Kafa Takip tarafından yönetilir\n");
+  const exeName = path.basename(process.execPath);
+  fs.writeFileSync(path.join(dst, "globals.ini"),
+    "[General]\n" +
+    `settings-filename=${OT_PROFILE}\n` +
+    "executable-detector-enabled=true\n" +
+    `executable-list=${qtEscape(`\x1e${exeName}\x1f${OT_PROFILE}`)}\n`);
+  const iniDir = path.join(dst, "ini");
+  fs.mkdirSync(iniDir, { recursive: true });
+  const prof = path.join(iniDir, OT_PROFILE);
+  if (!fs.existsSync(prof)) {
+    fs.writeFileSync(prof,
+      "[modules]\ntracker-dll=udp\nfilter-dll=accela\nprotocol-dll=freetrack\n\n" +
+      "[opentrack-ui]\napply-mapping-curves=false\nuse-system-tray=true\nstart-in-tray=true\ncenter-at-startup=false\n\n" +
+      "[udp-tracker]\nport=4242\n\n" +
+      "[proto-freetrack]\nused-interfaces=0\n");
+  }
+  return path.join(dst, "opentrack.exe");
+}
+
+function isProcessRunning(name) {
+  return new Promise(res => execFile("tasklist", ["/FI", `IMAGENAME eq ${name}`, "/NH", "/FO", "CSV"],
+    { windowsHide: true }, (err, out) => res(!err && out.toLowerCase().includes(name.toLowerCase()))));
+}
+
+async function startOpentrack() {
+  if (otProc || !settings.autoOpentrack) return;
+  try {
+    const exe = prepareOpentrack();
+    if (!exe) { state.opentrack = "paket yok"; return; }
+    if (await isProcessRunning("opentrack.exe")) { state.opentrack = "zaten açık"; return; }
+    otProc = spawn(exe, [], { cwd: path.dirname(exe), detached: false, stdio: "ignore", windowsHide: false });
+    state.opentrack = "çalışıyor";
+    otProc.on("exit", () => { otProc = null; state.opentrack = "kapalı"; pushStatus(); });
+    otProc.on("error", e => { otProc = null; state.opentrack = "hata: " + e.message; pushStatus(); });
+  } catch (e) {
+    state.opentrack = "hata: " + e.message;
+    try { fs.appendFileSync(path.join(app.getPath("userData"), "hata.log"), `${new Date().toISOString()} opentrack: ${e.stack}\n`); } catch {}
+  }
+  pushStatus();
+}
+
+function stopOpentrack() {
+  if (!otProc) return;
+  // alt süreçleriyle (sahte TrackIR.exe) birlikte kapat
+  try { require("child_process").execFileSync("taskkill", ["/PID", String(otProc.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); }
+  catch { try { otProc.kill(); } catch {} }
+  otProc = null;
+}
+
+ipcMain.on("set-settings", (_e, s) => {
+  if (s.mult) for (const k of AXES) {
+    const v = Number(s.mult[k]); if (Number.isFinite(v) && v >= 0 && v <= 10) settings.mult[k] = v;
+  }
+  if (typeof s.centerKey === "string") { settings.centerKey = s.centerKey; state.errors = []; registerCenterKey(); }
+  if (typeof s.autoOpentrack === "boolean") {
+    settings.autoOpentrack = s.autoOpentrack;
+    s.autoOpentrack ? startOpentrack() : stopOpentrack();
+  }
+  saveSettings(); pushStatus();
+});
+ipcMain.on("center", centerAll);
+ipcMain.on("reset-settings", () => { settings = structuredClone(DEFAULTS); saveSettings(); registerCenterKey(); pushStatus(); });
 // ---------- güncelleme ----------
 function setupUpdater() {
   if (!app.isPackaged) return;
@@ -169,9 +317,13 @@ app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(
 app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === "media" || perm === "wake-lock"));
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm === "media");
+  loadSettings();
   await startServers();
   createWindow();
+  registerCenterKey();
+  startOpentrack();
   setupUpdater();
 });
 
 app.on("window-all-closed", () => app.quit());
+app.on("will-quit", () => { globalShortcut.unregisterAll(); stopOpentrack(); });

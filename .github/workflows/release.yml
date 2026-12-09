@@ -1,4 +1,4 @@
-# v* etiketi gönderilince Windows kurulumunu derleyip GitHub Release olarak yayınlar.
+﻿# v* etiketi gönderilince Windows kurulumunu derleyip GitHub Release olarak yayınlar.
 # Kurulu uygulamalar bu sürümü otomatik bulup güncellenir.
 name: Release
 
@@ -20,6 +20,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node scripts/fetch-opentrack.js
       - run: npx electron-builder --win --publish never
       - name: GitHub Release'e yükle
         shell: pwsh

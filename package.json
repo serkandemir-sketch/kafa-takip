@@ -1,7 +1,7 @@
 {
   "name": "kafa-takip",
   "productName": "Kafa Takip",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "iPhone veya webcam ile kafa takibi (opentrack / TrackIR uyumlu)",
   "main": "main.js",
   "author": "serkandemir-sketch",
@@ -12,8 +12,8 @@
   },
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish never",
-    "release": "electron-builder --win --publish always"
+    "opentrack": "node scripts/fetch-opentrack.js",
+    "dist": "node scripts/fetch-opentrack.js && electron-builder --win --publish never"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.14",
@@ -23,6 +23,7 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "7zip-bin": "^5.2.0",
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0"
   },
@@ -67,6 +68,12 @@
         "owner": "serkandemir-sketch",
         "repo": "kafa-takip",
         "releaseType": "release"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/opentrack",
+        "to": "opentrack"
       }
     ]
   }
