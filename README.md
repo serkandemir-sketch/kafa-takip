@@ -5,7 +5,7 @@ iPhone'un ön kamerası veya PC webcam'i ile **kafa takibi**. Oyunlara **TrackIR
 TrackIR destekleyen diğer oyunlar.
 
 ```
-iPhone Safari / PC webcam  →  Kafa Takip  →  (gömülü opentrack)  →  Oyun (TrackIR)
+iPhone Safari / PC webcam / AirPods  →  Kafa Takip  →  (gömülü opentrack)  →  Oyun (TrackIR)
 ```
 
 - **Ek program kurmak gerekmez:** [opentrack](https://github.com/opentrack/opentrack) programın içinde gelir,
@@ -30,6 +30,28 @@ Windows "bilgisayarınızı korudu" derse: **Ek bilgi → Yine de çalıştır**
 
 - **Hassasiyet:** programdaki kaydırıcılarla (varsayılan yaw 3x, pitch 2.5x).
 - **Ortalama:** oyundayken **F12** (programdan değiştirilebilir) bakışı sıfırlar.
+
+### AirPods ile kafa takibi (kamerasız)
+
+AirPods Pro / Pro 2 / Max / 3. nesil / 4 içindeki hareket sensörü kullanılır. Apple bu veriyi sadece iPhone
+uygulamalarına verdiği için küçük bir **Kafa Takip AirPods** uygulaması gerekir (App Store'da yok, kendiniz yüklersiniz):
+
+1. [Releases](../../releases/latest) sayfasından `Kafa-Takip-AirPods-x.y.z.ipa`'yı indirin.
+2. Windows'a [Sideloadly](https://sideloadly.io/) kurun. Apple'ın sitesinden indirilen **iTunes** ve **iCloud**
+   (Microsoft Store sürümü değil) gerekir.
+3. iPhone'u kabloyla bağlayın, `.ipa`'yı Sideloadly'ye sürükleyin, Apple ID'nizi girip **Start**'a basın.
+4. iPhone'da: **Ayarlar → Genel → VPN ve Cihaz Yönetimi** → Apple ID'nize güvenin.
+   iOS 16 ve üstünde ayrıca **Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu**'nu açın (telefon yeniden başlar).
+5. Kafa Takip'teki **AirPods QR kodunu** iPhone kamerasıyla okutun → uygulama PC adresiyle açılıp başlar.
+   (Veya uygulamaya PC adresini elle yazıp **Başlat**'a basın.) Hareket ve yerel ağ izinlerine **İzin Ver**.
+
+Notlar:
+- Ücretsiz Apple ID ile uygulama **7 gün** çalışır; sonra Sideloadly ile tekrar yükleyin (ayarlar korunur).
+- AirPods **iPhone'a bağlı** olmalı (sensör verisi iPhone üzerinden gelir); oyun sesi PC'den gelir.
+- Sadece dönüş ölçülür (sağa-sola, yukarı-aşağı, yana yatma); öne-arka kayma yok.
+- Zamanla hafif kayma olabilir: ekrana düz bakarken **F12** (veya uygulamadaki **Ortala**).
+- Bir eksen ters gidiyorsa uygulamadaki **Yönü ters çevir** anahtarlarını kullanın.
+- Ekran açık kalmalı; pil için **Ekranı karart** düğmesini kullanın.
 
 ### Oyun ayarları
 - **MSFS 2024 / 2020:** Ayarlar → Kontroller/Kamera → TrackIR açık (kokpit görünümünde çalışır).
