@@ -1,0 +1,26 @@
+# XcodeGen proje tanımı (GitHub Actions macOS makinesinde .xcodeproj üretilir)
+name: KafaTakipAirPods
+options:
+  bundleIdPrefix: com.serkandemir
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  KafaTakipAirPods:
+    type: application
+    platform: iOS
+    sources:
+      - KafaTakipAirPods
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.serkandemir.kafatakip.airpods
+        INFOPLIST_FILE: KafaTakipAirPods/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGNING_ALLOWED: NO
+    scheme: {}

@@ -106,24 +106,58 @@ function attachWS(server, origin) {
     state.clients.set(id, { label, ip: req.socket.remoteAddress.replace("::ffff:", ""), pkts: 0 });
     sockets.add(ws);
     pushStatus();
-    ws.on("message", buf => {
-      let d;
-      try { d = JSON.parse(buf.toString()); } catch { return; }
-      const out = {};
-      for (const k of AXES) {
-        const n = Number(d[k]);
-        if (!Number.isFinite(n)) return;
-        out[k] = clamp(n * (settings.mult[k] ?? 1), LIMIT[k]);
-      }
-      const b = Buffer.alloc(48);
-      ["x", "y", "z", "yaw", "pitch", "roll"].forEach((k, i) => b.writeDoubleLE(out[k], i * 8));
-      udp.send(b, OPENTRACK.port, OPENTRACK.host);
-      state.pkts++; state.last = out;
-      const c = state.clients.get(id); if (c) c.pkts++;
-    });
+    ws.on("message", buf => forwardPose(buf, id));
     ws.on("close", () => { sockets.delete(ws); state.clients.delete(id); pushStatus(); });
   });
 }
+
+// Gelen JSON pozu hassasiyetle çarpıp opentrack'e (6 double) gönderir.
+function forwardPose(buf, id) {
+  let d;
+  try { d = JSON.parse(buf.toString()); } catch { return false; }
+  const out = {};
+  for (const k of AXES) {
+    const n = Number(d[k] ?? 0);
+    if (!Number.isFinite(n)) return false;
+    out[k] = clamp(n * (settings.mult[k] ?? 1), LIMIT[k]);
+  }
+  const b = Buffer.alloc(48);
+  ["x", "y", "z", "yaw", "pitch", "roll"].forEach((k, i) => b.writeDoubleLE(out[k], i * 8));
+  udp.send(b, OPENTRACK.port, OPENTRACK.host);
+  state.pkts++; state.last = out;
+  const c = state.clients.get(id); if (c) c.pkts++;
+  return true;
+}
+
+// ---------- AirPods (iPhone uygulaması, UDP) ----------
+const AIRPODS_PORT = 4243;
+const airPeers = new Map();   // "ip:port" -> { address, port, seen }
+function startAirpodsServer() {
+  const s = dgram.createSocket("udp4");
+  s.on("error", e => { state.errors.push(`Port ${AIRPODS_PORT} (AirPods) kullanılamadı: ${e.code}`); pushStatus(); });
+  s.on("message", (buf, r) => {
+    const id = `airpods:${r.address}:${r.port}`;
+    if (!airPeers.has(id)) {
+      airPeers.set(id, { address: r.address, port: r.port, seen: Date.now() });
+      state.clients.set(id, { label: "AirPods (iPhone)", ip: r.address, pkts: 0 });
+      pushStatus();
+    }
+    airPeers.get(id).seen = Date.now();
+    if (buf.toString().startsWith('{"hello"')) {          // bağlantı testi / canlı tutma
+      s.send('{"ok":true}', r.port, r.address);
+      return;
+    }
+    forwardPose(buf, id);
+  });
+  s.bind(AIRPODS_PORT, "0.0.0.0");
+  setInterval(() => {   // 3 sn veri gelmeyen bağlantıları düşür
+    for (const [id, p] of airPeers) if (Date.now() - p.seen > 3000) {
+      airPeers.delete(id); state.clients.delete(id); pushStatus();
+    }
+  }, 1000);
+  return s;
+}
+let airSock = null;
 
 async function startServers() {
   const ips = localIPs();
@@ -140,9 +174,15 @@ async function startServers() {
     httpsSrv.listen(HTTPS_PORT, "0.0.0.0");
   } catch (e) { state.errors.push("HTTPS başlatılamadı: " + e.message); }
 
+  airSock = startAirpodsServer();
+
   const urls = ips.map(ip => `https://${ip}:${HTTPS_PORT}`);
   const qrs = await Promise.all(urls.map(u => QRCode.toDataURL(u, { margin: 1, width: 220 })));
   state.phone = urls.map((u, i) => ({ url: u, qr: qrs[i] }));
+  // iPhone kamerası bu QR'ı okuyunca AirPods uygulaması PC adresiyle açılır
+  const aurls = ips.map(ip => `kafatakip://connect?host=${ip}&port=${AIRPODS_PORT}`);
+  const aqrs = await Promise.all(aurls.map(u => QRCode.toDataURL(u, { margin: 1, width: 220 })));
+  state.airpods = ips.map((ip, i) => ({ ip, port: AIRPODS_PORT, url: aurls[i], qr: aqrs[i] }));
 }
 
 // ---------- durum ----------
@@ -156,7 +196,7 @@ function pushStatus() {
   if (!win || win.isDestroyed()) return;
   win.webContents.send("status", {
     clients: [...state.clients.values()].map(({ label, ip }) => ({ label, ip })),
-    rate: state.rate, last: state.last, phone: state.phone || [], errors: state.errors,
+    rate: state.rate, last: state.last, phone: state.phone || [], airpods: state.airpods || [], errors: state.errors,
     version: app.getVersion(), opentrack: state.opentrack, settings,
   });
 }
@@ -164,6 +204,7 @@ function pushStatus() {
 // ---------- ortalama ----------
 function centerAll() {
   for (const ws of sockets) { try { ws.send('{"cmd":"center"}'); } catch {} }
+  if (airSock) for (const p of airPeers.values()) { try { airSock.send('{"cmd":"center"}', p.port, p.address); } catch {} }
 }
 function registerCenterKey() {
   globalShortcut.unregisterAll();

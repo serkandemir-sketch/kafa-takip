@@ -74,6 +74,23 @@
   </section>
 
   <section class="card">
+    <h2>🎧 AirPods ile</h2>
+    <div class="qr">
+      <img id="aqr" alt="AirPods QR kod">
+      <div>
+        <div class="muted small">AirPods Pro / Max / 3. nesil / 4 kafa hareketini iPhone'daki <b>Kafa Takip AirPods</b> uygulaması gönderir.
+          Uygulama kuruluyken bu QR'ı iPhone kamerasıyla okutun — PC adresi otomatik girilir.</div>
+        <div id="aurls"></div>
+      </div>
+    </div>
+    <ol class="small">
+      <li>Uygulamayı <a href="#" data-open="https://github.com/serkandemir-sketch/kafa-takip/releases/latest">GitHub sürümler sayfasından</a> (<b>.ipa</b>) indirip
+        <a href="#" data-open="https://sideloadly.io/">Sideloadly</a> ile iPhone'a yükleyin (ayrıntılar README'de).</li>
+      <li>AirPods takılıyken uygulamada <b>Başlat</b>'a basın, ekrana bakarken <b>Ortala</b> (veya F12).</li>
+    </ol>
+  </section>
+
+  <section class="card">
     <h2>🖥️ Bu PC'nin kamerası ile</h2>
     <p class="muted small" style="margin-top:0">Webcam'iniz varsa telefon olmadan da kullanabilirsiniz.</p>
     <button id="pcBtn">PC kamerasını başlat</button>
@@ -166,6 +183,9 @@ window.kt?.onStatus(s => {
     shownUrls = key;
     $("qr").src = s.phone[0]?.qr || "";
     $("urls").innerHTML = s.phone.length ? s.phone.map(p => `<div class="url">${p.url}</div>`).join("") : '<div class="err">Ağ bağlantısı bulunamadı</div>';
+    const a = s.airpods || [];
+    $("aqr").src = a[0]?.qr || "";
+    $("aurls").innerHTML = a.map(p => `<div class="url">PC adresi: ${p.ip}  (port ${p.port})</div>`).join("");
   }
   $("errs").innerHTML = s.errors.map(e => `<div>${e}</div>`).join("");
 });
