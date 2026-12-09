@@ -20,7 +20,7 @@ struct ContentView: View {
                     valuesCard
                     buttons
                     invertCard
-                    Text("İpucu: AirPods iPhone'a bağlı olmalı. Oyunda ekrana düz bakarken \"Ortala\"ya ya da bilgisayarda F12'ye basın; zamanla kayma olursa tekrar ortalayın.")
+                    Text("İpucu: AirPods iPhone'a bağlı olmalı. Oyunda ekrana düz bakarken \"Ortala\"ya ya da bilgisayarda ortala tuşuna (varsayılan F9) basın; zamanla kayma olursa tekrar ortalayın.")
                         .font(.footnote).foregroundColor(.gray)
                 }
                 .padding()

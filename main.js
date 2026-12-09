@@ -27,10 +27,13 @@ const state = { clients: new Map(), pkts: 0, rate: 0, last: null, errors: [], op
 const sockets = new Set();   // bağlı takip sayfaları (ortala komutu için)
 
 // ---------- ayarlar ----------
-const AXES = ["yaw", "pitch", "roll", "x", "y", "z"];
+const { AXES, DEFAULT_PROFILES, sanitizeProfile, migrateSettings, Pipeline, pickProfile } = require("./pose");
 const DEFAULTS = {
-  mult: { yaw: 3, pitch: 2.5, roll: 1, x: 1, y: 1, z: 1 },
-  centerKey: "F12",
+  profiles: DEFAULT_PROFILES,
+  centerKey: "F9",           // F12 Windows tarafından ayrılmıştır (RegisterHotKey alamaz)
+  pauseKey: "Scrolllock",
+  autoCenter: 1,             // 0 kapalı, 1 hafif, 2 orta, 3 güçlü
+  pad: { center: null, pause: null },   // direksiyon/joystick tuşları {id, button}
   autoOpentrack: true,
 };
 const SETTINGS_FILE = () => path.join(app.getPath("userData"), "settings.json");
@@ -38,14 +41,17 @@ let settings = structuredClone(DEFAULTS);
 function loadSettings() {
   try {
     const s = JSON.parse(fs.readFileSync(SETTINGS_FILE(), "utf8"));
-    settings = { ...DEFAULTS, ...s, mult: { ...DEFAULTS.mult, ...(s.mult || {}) } };
+    settings = migrateSettings({ ...structuredClone(DEFAULTS), ...s, pad: { ...DEFAULTS.pad, ...(s.pad || {}) } });
+    if (settings.centerKey === "F12") settings.centerKey = "F9";      // eski sürümlerin çalışmayan varsayılanı
+    if (settings.pauseKey === "Pause") settings.pauseKey = "Scrolllock";
   } catch {}
 }
 function saveSettings() {
   try { fs.writeFileSync(SETTINGS_FILE(), JSON.stringify(settings, null, 2)); } catch {}
 }
-const LIMIT = { yaw: 180, pitch: 90, roll: 180, x: 75, y: 75, z: 75 };
-const clamp = (v, m) => Math.max(-m, Math.min(m, v));
+const pipe = new Pipeline();
+let activeProfile = "Varsayılan";
+const profile = () => settings.profiles[activeProfile] || settings.profiles["Varsayılan"];
 
 // ---------- ağ ----------
 function localIPs() {
@@ -115,18 +121,29 @@ function attachWS(server, origin) {
 function forwardPose(buf, id) {
   let d;
   try { d = JSON.parse(buf.toString()); } catch { return false; }
-  const out = {};
+  const raw = {};
   for (const k of AXES) {
     const n = Number(d[k] ?? 0);
     if (!Number.isFinite(n)) return false;
-    out[k] = clamp(n * (settings.mult[k] ?? 1), LIMIT[k]);
+    raw[k] = n;
   }
+  const out = pipe.process(raw, profile(), settings.autoCenter);
   const b = Buffer.alloc(48);
   ["x", "y", "z", "yaw", "pitch", "roll"].forEach((k, i) => b.writeDoubleLE(out[k], i * 8));
   udp.send(b, OPENTRACK.port, OPENTRACK.host);
-  state.pkts++; state.last = out;
+  state.pkts++; state.last = out; state.raw = raw;
   const c = state.clients.get(id); if (c) c.pkts++;
+  pushPose();
   return true;
+}
+
+// 3B önizleme ve kalibrasyon için canlı poz (en fazla ~30/sn)
+let lastPosePush = 0;
+function pushPose() {
+  const now = Date.now();
+  if (now - lastPosePush < 33 || !win || win.isDestroyed()) return;
+  lastPosePush = now;
+  win.webContents.send("pose", { raw: state.raw, out: state.last, paused: pipe.paused });
 }
 
 // ---------- AirPods (iPhone uygulaması, UDP) ----------
@@ -198,21 +215,46 @@ function pushStatus() {
     clients: [...state.clients.values()].map(({ label, ip }) => ({ label, ip })),
     rate: state.rate, last: state.last, phone: state.phone || [], airpods: state.airpods || [], errors: state.errors,
     version: app.getVersion(), opentrack: state.opentrack, settings,
+    activeProfile, game: state.game || null, paused: pipe.paused,
   });
 }
 
-// ---------- ortalama ----------
+// ---------- ortalama / duraklatma ----------
 function centerAll() {
+  pipe.center();
   for (const ws of sockets) { try { ws.send('{"cmd":"center"}'); } catch {} }
   if (airSock) for (const p of airPeers.values()) { try { airSock.send('{"cmd":"center"}', p.port, p.address); } catch {} }
 }
-function registerCenterKey() {
+function togglePause() {
+  pipe.paused = !pipe.paused;
+  pushStatus();
+}
+function registerKeys() {
   globalShortcut.unregisterAll();
-  if (!settings.centerKey) return;
-  try {
-    if (!globalShortcut.register(settings.centerKey, centerAll))
-      state.errors.push(`${settings.centerKey} tuşu başka bir program tarafından kullanılıyor`);
-  } catch (e) { state.errors.push("Kısayol hatası: " + e.message); }
+  for (const [key, fn] of [[settings.centerKey, centerAll], [settings.pauseKey, togglePause]]) {
+    if (!key) continue;
+    try {
+      if (!globalShortcut.register(key, fn))
+        state.errors.push(`${key} tuşu başka bir program tarafından kullanılıyor`);
+    } catch (e) { state.errors.push("Kısayol hatası: " + e.message); }
+  }
+}
+
+// ---------- oyuna göre otomatik profil ----------
+function watchGames() {
+  const check = () => execFile("tasklist", ["/NH", "/FO", "CSV"], { windowsHide: true, maxBuffer: 4 << 20 }, (err, out) => {
+    if (err) return;
+    const running = new Set(out.split(/\r?\n/).map(l => (l.match(/^"([^"]+)"/) || [])[1]).filter(Boolean));
+    const name = pickProfile(settings.profiles, running);
+    if (name !== activeProfile) {
+      activeProfile = name;
+      const p = settings.profiles[name];
+      state.game = name === "Varsayılan" ? null : (p.exes.find(e => [...running].some(r => r.toLowerCase() === e.toLowerCase())) || null);
+      pushStatus();
+    }
+  });
+  check();
+  setInterval(check, 4000);
 }
 
 // ---------- gömülü opentrack ----------
@@ -309,11 +351,28 @@ function stopOpentrack() {
   otProc = null;
 }
 
+const KEY_RE = /^((Ctrl|Shift|Alt)\+){0,3}[A-Za-z0-9]{1,12}$/;
 ipcMain.on("set-settings", (_e, s) => {
-  if (s.mult) for (const k of AXES) {
-    const v = Number(s.mult[k]); if (Number.isFinite(v) && v >= 0 && v <= 10) settings.mult[k] = v;
+  if (!s || typeof s !== "object") return;
+  // tek profil güncelle / ekle: { profile: { name, data } }  —  sil: { deleteProfile: name }
+  if (s.profile && typeof s.profile.name === "string") {
+    const name = s.profile.name.trim().slice(0, 40);
+    if (name) settings.profiles[name] = sanitizeProfile(s.profile.data);
   }
-  if (typeof s.centerKey === "string") { settings.centerKey = s.centerKey; state.errors = []; registerCenterKey(); }
+  if (typeof s.deleteProfile === "string" && s.deleteProfile !== "Varsayılan") {
+    delete settings.profiles[s.deleteProfile];
+    if (activeProfile === s.deleteProfile) activeProfile = "Varsayılan";
+  }
+  let keys = false;
+  if (typeof s.centerKey === "string" && (s.centerKey === "" || KEY_RE.test(s.centerKey))) { settings.centerKey = s.centerKey; keys = true; }
+  if (typeof s.pauseKey === "string" && (s.pauseKey === "" || KEY_RE.test(s.pauseKey))) { settings.pauseKey = s.pauseKey; keys = true; }
+  if (keys) { state.errors = []; registerKeys(); }
+  if (Number.isInteger(s.autoCenter) && s.autoCenter >= 0 && s.autoCenter <= 3) settings.autoCenter = s.autoCenter;
+  if (s.pad && typeof s.pad === "object") for (const k of ["center", "pause"]) {
+    if (!(k in s.pad)) continue;
+    const v = s.pad[k];
+    settings.pad[k] = v && typeof v.id === "string" && Number.isInteger(v.button) ? { id: v.id.slice(0, 200), button: v.button } : null;
+  }
   if (typeof s.autoOpentrack === "boolean") {
     settings.autoOpentrack = s.autoOpentrack;
     s.autoOpentrack ? startOpentrack() : stopOpentrack();
@@ -321,7 +380,15 @@ ipcMain.on("set-settings", (_e, s) => {
   saveSettings(); pushStatus();
 });
 ipcMain.on("center", centerAll);
-ipcMain.on("reset-settings", () => { settings = structuredClone(DEFAULTS); saveSettings(); registerCenterKey(); pushStatus(); });
+ipcMain.on("toggle-pause", togglePause);
+ipcMain.on("reset-settings", (_e, name) => {
+  // tek profili fabrika ayarına döndür (hazır profilse kendi ayarına, değilse varsayılana)
+  if (typeof name === "string" && settings.profiles[name]) {
+    const exes = settings.profiles[name].exes;
+    settings.profiles[name] = structuredClone(DEFAULT_PROFILES[name] || { ...DEFAULT_PROFILES["Varsayılan"], exes });
+  }
+  saveSettings(); pushStatus();
+});
 // ---------- güncelleme ----------
 function setupUpdater() {
   if (!app.isPackaged) return;
@@ -346,7 +413,8 @@ function createWindow() {
     width: 1000, height: 760, minWidth: 760, minHeight: 600,
     backgroundColor: "#0e1116", title: "Kafa Takip", autoHideMenuBar: true,
     icon: path.join(__dirname, "build", "icon.png"),
-    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true },
+    // backgroundThrottling kapalı: oyun öndeyken de direksiyon/joystick tuşları okunabilsin
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, backgroundThrottling: false },
   });
   win.loadURL(`http://127.0.0.1:${HTTP_PORT}/app.html`);
   win.webContents.on("did-finish-load", pushStatus);
@@ -361,7 +429,8 @@ app.whenReady().then(async () => {
   loadSettings();
   await startServers();
   createWindow();
-  registerCenterKey();
+  registerKeys();
+  watchGames();
   startOpentrack();
   setupUpdater();
 });

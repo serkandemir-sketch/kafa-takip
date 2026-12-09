@@ -37,6 +37,7 @@
     },
     "files": [
       "main.js",
+      "pose.js",
       "preload.js",
       "web/**/*",
       "build/icon.png",

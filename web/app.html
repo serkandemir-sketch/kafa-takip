@@ -7,11 +7,12 @@
   :root { --bg:#0e1116; --panel:#171b22; --panel2:#0b0e13; --text:#e8eaf0; --muted:#8a93a3; --ok:#3ecf8e; --bad:#ff5d5d; --acc:#5b8cff; --warn:#f5b84a; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI",system-ui,sans-serif; }
-  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid #222834; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid #222834; flex-wrap:wrap; }
   header h1 { font-size:17px; margin:0; font-weight:600; }
   header .ver { color:var(--muted); font-size:12px; }
   header .sp { flex:1; }
   .pill { display:inline-flex; align-items:center; gap:6px; background:var(--panel); padding:5px 10px; border-radius:20px; font-size:13px; }
+  .pill.paused { background:#4a3712; color:var(--warn); font-weight:600; }
   .dot { width:9px; height:9px; border-radius:50%; background:var(--bad); }
   .dot.ok { background:var(--ok); }
   main { display:grid; grid-template-columns: 1fr 1fr; gap:16px; padding:16px 20px; }
@@ -21,33 +22,53 @@
   .small { font-size:12.5px; }
   button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:9px 14px; font:inherit; font-weight:600; cursor:pointer; }
   button.sec { background:#2a303b; }
+  button.sm { padding:5px 10px; font-size:12.5px; }
   button:hover { filter:brightness(1.1); }
+  button.wait { background:var(--warn); color:#222; }
   .qr { display:flex; gap:16px; align-items:center; }
   .qr img { width:170px; height:170px; border-radius:8px; background:#fff; padding:6px; }
   .url { font-family:Consolas,monospace; font-size:15px; background:var(--panel2); padding:6px 10px; border-radius:6px; user-select:all; display:inline-block; margin:4px 0; }
   ol { margin:6px 0 0; padding-left:20px; } li { margin:3px 0; }
   iframe { width:100%; height:520px; border:0; border-radius:10px; background:#000; }
-  .vals { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; font-variant-numeric:tabular-nums; }
+  .live { display:grid; grid-template-columns:300px 1fr; gap:16px; align-items:start; }
+  canvas { background:var(--panel2); border-radius:10px; display:block; }
+  .vals { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; font-variant-numeric:tabular-nums; }
   .vals div { background:var(--panel2); border-radius:8px; padding:6px 8px; }
   .vals b { display:block; font-size:17px; }
   .vals span { color:var(--muted); font-size:11.5px; }
+  .vals i { color:var(--muted); font-style:normal; font-size:11.5px; }
   .full { grid-column: 1 / -1; }
   .banner { display:none; background:#1d2a45; border:1px solid var(--acc); border-radius:10px; padding:10px 14px; align-items:center; gap:12px; margin:12px 20px 0; }
   .banner.show { display:flex; }
   .err { color:var(--bad); }
   .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .chk { display:flex; align-items:center; gap:8px; margin-top:8px; }
-  select { background:var(--panel2); color:var(--text); border:1px solid #2a303b; border-radius:6px; padding:7px; font:inherit; }
-  .sens { display:grid; grid-template-columns:70px 1fr 44px; gap:6px 10px; align-items:center; }
-  .sens input { width:100%; }
-  .sens b { text-align:right; font-variant-numeric:tabular-nums; }
-  @media (max-width: 860px) { main { grid-template-columns:1fr; } .vals { grid-template-columns:repeat(3,1fr); } }
+  select, input[type=text] { background:var(--panel2); color:var(--text); border:1px solid #2a303b; border-radius:6px; padding:7px; font:inherit; }
+  .axes { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  .axes th { text-align:left; color:var(--muted); font-weight:500; font-size:12px; padding:4px 6px; }
+  .axes td { padding:3px 6px; }
+  .axes tr.sel td { background:#1f2633; }
+  .axes tr { cursor:pointer; }
+  .axes input[type=range] { width:100%; }
+  .axes b { display:inline-block; min-width:44px; text-align:right; font-weight:500; }
+  .prof { display:grid; grid-template-columns:1fr 280px; gap:16px; }
+  .keys { display:grid; grid-template-columns:auto 1fr; gap:8px 12px; align-items:center; margin-top:10px; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.65); display:none; align-items:center; justify-content:center; z-index:10; }
+  .overlay.show { display:flex; }
+  .wiz { background:var(--panel); border-radius:14px; padding:22px; width:520px; }
+  .wiz h3 { margin:0 0 6px; font-size:18px; }
+  .wiz .big { font-size:22px; font-weight:600; margin:14px 0; }
+  .bar { height:10px; background:var(--panel2); border-radius:5px; overflow:hidden; margin:10px 0; }
+  .bar div { height:100%; background:var(--acc); width:0; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } .live, .prof { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <header>
   <h1>Kafa Takip</h1><span class="ver" id="ver"></span>
   <span class="sp"></span>
+  <span class="pill" id="profPill">Profil: –</span>
+  <span class="pill paused" id="pausePill" style="display:none">⏸ DURAKLATILDI</span>
   <span class="pill"><span class="dot" id="srcDot"></span><span id="src">Kaynak yok</span></span>
   <span class="pill"><span class="dot" id="otDot"></span><span id="ot">opentrack: 0 /sn</span></span>
 </header>
@@ -86,8 +107,93 @@
     <ol class="small">
       <li>Uygulamayı <a href="#" data-open="https://github.com/serkandemir-sketch/kafa-takip/releases/latest">GitHub sürümler sayfasından</a> (<b>.ipa</b>) indirip
         <a href="#" data-open="https://sideloadly.io/">Sideloadly</a> ile iPhone'a yükleyin (ayrıntılar README'de).</li>
-      <li>AirPods takılıyken uygulamada <b>Başlat</b>'a basın, ekrana bakarken <b>Ortala</b> (veya F12).</li>
+      <li>AirPods takılıyken uygulamada <b>Başlat</b>'a basın, ekrana bakarken <b>Ortala</b> (veya F9).</li>
     </ol>
+  </section>
+
+  <section class="card full">
+    <h2>👁️ Canlı görünüm</h2>
+    <div class="live">
+      <canvas id="head" width="300" height="230"></canvas>
+      <div>
+        <div class="vals">
+          <div><span>Yaw</span><b id="vyaw">–</b><i id="ryaw"></i></div>
+          <div><span>Pitch</span><b id="vpitch">–</b><i id="rpitch"></i></div>
+          <div><span>Roll</span><b id="vroll">–</b><i id="rroll"></i></div>
+          <div><span>X cm</span><b id="vx">–</b><i id="rx"></i></div>
+          <div><span>Y cm</span><b id="vy">–</b><i id="ry"></i></div>
+          <div><span>Z cm</span><b id="vz">–</b><i id="rz"></i></div>
+        </div>
+        <p class="muted small">Büyük rakam oyuna giden açı, küçük rakam kafanızın gerçek açısı. Soldaki kafa oyunun gördüğü hareketi gösterir — oyunu açmadan deneyebilirsiniz.</p>
+        <div class="row">
+          <button id="centerBtn">Ortala</button>
+          <button class="sec" id="pauseBtn">Duraklat</button>
+          <button class="sec" id="wizBtn">🧭 Kalibrasyon sihirbazı</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card full">
+    <h2>🎚️ Profil ve hassasiyet</h2>
+    <div class="row">
+      <span>Düzenlenen profil:</span>
+      <select id="profSel"></select>
+      <button class="sec sm" id="newProf">+ Yeni profil</button>
+      <button class="sec sm" id="delProf">Sil</button>
+      <button class="sec sm" id="resetProf">Varsayılana dön</button>
+    </div>
+    <div class="row" id="newRow" style="margin-top:8px; display:none">
+      <span>Yeni profilin adı:</span>
+      <input type="text" id="newName" maxlength="40" placeholder="ör. iRacing">
+      <button class="sm" id="newOk">Oluştur</button>
+      <button class="sec sm" id="newCancel">Vazgeç</button>
+      <span class="err small" id="newErr"></span>
+    </div>
+    <div class="row" id="exeRow" style="margin-top:8px">
+      <span>Bu profil şu oyun açıkken kendiliğinden seçilir:</span>
+      <input type="text" id="exes" style="flex:1; min-width:240px" placeholder="ör. FlightSimulator2024.exe, acs.exe">
+    </div>
+    <p class="muted small" id="exeHelp" style="margin:4px 0 0"></p>
+    <div class="prof" style="margin-top:10px">
+      <table class="axes">
+        <thead><tr><th>Eksen</th><th>Hassasiyet</th><th>Eğri</th><th>Ölü bölge</th></tr></thead>
+        <tbody id="axRows"></tbody>
+      </table>
+      <div>
+        <canvas id="curve" width="280" height="200"></canvas>
+        <div class="muted small" id="curveLbl" style="margin-top:4px"></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <span style="min-width:90px">Yumuşatma</span>
+      <input type="range" id="smooth" min="0" max="1" step="0.05" style="flex:1">
+      <b id="smoothV" style="min-width:44px; text-align:right"></b>
+    </div>
+    <p class="muted small" style="margin:6px 0 0"><b>Eğri</b>: kafanızı az oynatınca görüntü yavaş ve hassas, çok çevirince hızlı döner.
+      <b>Ölü bölge</b>: ekrana düz bakarken küçük titremeleri yok sayar. <b>Yumuşatma</b>: titremeyi azaltır ama gecikme ekler.</p>
+  </section>
+
+  <section class="card">
+    <h2>🎮 Oyun bağlantısı ve tuşlar</h2>
+    <div class="row"><span class="dot" id="otRun"></span><span>opentrack (gömülü): <b id="otState">–</b></span></div>
+    <label class="chk"><input type="checkbox" id="autoOt"> opentrack'i Kafa Takip ile otomatik başlat</label>
+    <div class="keys">
+      <span>Ortala (klavye)</span>
+      <select id="centerKey"></select>
+      <span>Duraklat (klavye)</span>
+      <select id="pauseKey"></select>
+      <span>Ortala (direksiyon/joystick)</span>
+      <span class="row"><button class="sec sm" id="padCenter">Tuş ata</button><span class="small muted" id="padCenterL"></span></span>
+      <span>Duraklat (direksiyon/joystick)</span>
+      <span class="row"><button class="sec sm" id="padPause">Tuş ata</button><span class="small muted" id="padPauseL"></span></span>
+      <span>Otomatik ortalama</span>
+      <select id="autoCenter"><option value="0">Kapalı</option><option value="1">Hafif</option><option value="2">Orta</option><option value="3">Güçlü</option></select>
+    </div>
+    <p class="muted small"><b>Otomatik ortalama</b> düz bakarken bakışı yavaşça merkeze çeker (AirPods'taki kaymaya karşı). Bilinçli olarak yana bakarken devreye girmez.
+      <b>Duraklat</b> görüntüyü olduğu yerde dondurur; tekrar basınca devam eder.</p>
+    <p class="muted small">Oyunda TrackIR'ı açmanız yeterli: <b>MSFS 2024/2020</b>, <b>Assetto Corsa</b>, ACC, DCS, ETS2, iRacing…
+      opentrack sistem tepsisinde (saatin yanında) gizli çalışır.</p>
   </section>
 
   <section class="card">
@@ -96,48 +202,26 @@
     <button id="pcBtn">PC kamerasını başlat</button>
     <div id="pcWrap" style="margin-top:12px"></div>
   </section>
-
-  <section class="card full">
-    <h2>Canlı veri</h2>
-    <div class="vals">
-      <div><span>Yaw</span><b id="vyaw">–</b></div>
-      <div><span>Pitch</span><b id="vpitch">–</b></div>
-      <div><span>Roll</span><b id="vroll">–</b></div>
-      <div><span>X cm</span><b id="vx">–</b></div>
-      <div><span>Y cm</span><b id="vy">–</b></div>
-      <div><span>Z cm</span><b id="vz">–</b></div>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>🎚️ Hassasiyet</h2>
-    <div id="sens" class="sens"></div>
-    <div class="row" style="margin-top:10px">
-      <button class="sec" id="resetBtn">Varsayılana dön</button>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>🎮 Oyun bağlantısı</h2>
-    <div class="row"><span class="dot" id="otRun"></span><span>opentrack (gömülü): <b id="otState">–</b></span></div>
-    <label class="chk"><input type="checkbox" id="autoOt"> opentrack'i Kafa Takip ile otomatik başlat</label>
-    <div class="row" style="margin-top:8px">
-      <span>Ortala kısayolu:</span>
-      <select id="centerKey">
-        <option value="">Yok</option>
-        <option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>F12</option>
-        <option>Pause</option><option>Scrolllock</option><option>Ctrl+Shift+C</option><option>Ctrl+Space</option>
-      </select>
-      <button id="centerBtn">Şimdi ortala</button>
-    </div>
-    <p class="muted small">Oyunda TrackIR'ı açmanız yeterli: <b>MSFS 2024/2020</b>, <b>Assetto Corsa</b>, ACC, DCS, ETS2, iRacing…
-      opentrack sistem tepsisinde (saatin yanında) gizli çalışır; ayarlarını açmak için oradaki ahtapot simgesine çift tıklayın.</p>
-  </section>
 </main>
+
+<div class="overlay" id="wiz">
+  <div class="wiz">
+    <h3 id="wizTitle">Kalibrasyon sihirbazı</h3>
+    <div class="muted small" id="wizSub"></div>
+    <div class="big" id="wizText"></div>
+    <div class="bar"><div id="wizBar"></div></div>
+    <div class="muted small" id="wizInfo"></div>
+    <div class="row" style="margin-top:16px; justify-content:flex-end">
+      <button class="sec" id="wizCancel">Vazgeç</button>
+      <button id="wizNext">Başla</button>
+    </div>
+  </div>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
-document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => window.kt?.open(b.dataset.open));
+const api = window.kt;   // preload köprüsü
+document.querySelectorAll("[data-open]").forEach(b => b.onclick = e => { e.preventDefault(); api?.open(b.dataset.open); });
 
 let pcOn = false;
 $("pcBtn").onclick = () => {
@@ -147,28 +231,32 @@ $("pcBtn").onclick = () => {
   $("pcBtn").className = pcOn ? "sec" : "";
 };
 
-const AX = [["yaw","Yaw"],["pitch","Pitch"],["roll","Roll"],["x","X"],["y","Y"],["z","Z"]];
-$("sens").innerHTML = AX.map(([k,l]) =>
-  `<span>${l}</span><input type="range" min="0" max="6" step="0.1" id="m_${k}"><b id="mv_${k}"></b>`).join("");
-let sendT = null;
-AX.forEach(([k]) => $("m_"+k).oninput = () => {
-  $("mv_"+k).textContent = (+$("m_"+k).value).toFixed(1) + "x";
-  clearTimeout(sendT);
-  sendT = setTimeout(() => window.kt?.setSettings({ mult: Object.fromEntries(AX.map(([a]) => [a, +$("m_"+a).value])) }), 150);
-});
-$("resetBtn").onclick = () => { settingsShown = false; window.kt?.resetSettings(); };
-$("centerBtn").onclick = () => window.kt?.center();
-$("centerKey").onchange = () => window.kt?.setSettings({ centerKey: $("centerKey").value });
-$("autoOt").onchange = () => window.kt?.setSettings({ autoOpentrack: $("autoOt").checked });
+// ---------- durum ----------
+let S = null;                 // son ayarlar
+let editName = null;          // düzenlenen profil
+let shownUrls = "";
+let lastPose = { raw: null, out: null };
 
-let shownUrls = "", settingsShown = false;
-window.kt?.onStatus(s => {
-  if (!settingsShown && s.settings) {
-    settingsShown = true;
-    AX.forEach(([k]) => { $("m_"+k).value = s.settings.mult[k]; $("mv_"+k).textContent = (+s.settings.mult[k]).toFixed(1) + "x"; });
-    $("centerKey").value = s.settings.centerKey;
-    $("autoOt").checked = s.settings.autoOpentrack;
-  }
+// F12 Windows tarafından ayrılmıştır, Pause Electron kısayolu değildir → listede yok
+const KEYS = ["", "F7", "F8", "F9", "F10", "F11", "Scrolllock", "Insert", "Home", "End", "Ctrl+Shift+C", "Ctrl+Shift+P", "Ctrl+Space"];
+for (const id of ["centerKey", "pauseKey"]) $(id).innerHTML = KEYS.map(k => `<option value="${k}">${k || "Yok"}</option>`).join("");
+
+api?.onStatus(s => {
+  const first = !S;
+  S = s.settings;
+  if (pending) S.profiles[pending.name] = pending.data;
+  if (first || !S.profiles[editName]) editName = s.activeProfile;
+  renderProfiles(s.activeProfile);
+  if (first) renderProfile();
+  if (document.activeElement !== $("centerKey")) $("centerKey").value = S.centerKey;
+  if (document.activeElement !== $("pauseKey")) $("pauseKey").value = S.pauseKey;
+  $("autoCenter").value = S.autoCenter;
+  $("autoOt").checked = S.autoOpentrack;
+  renderPads();
+
+  $("profPill").textContent = "Profil: " + s.activeProfile + (s.game ? ` (${s.game})` : "");
+  $("pausePill").style.display = s.paused ? "" : "none";
+  $("pauseBtn").textContent = s.paused ? "Devam et" : "Duraklat";
   $("otState").textContent = s.opentrack;
   $("otRun").classList.toggle("ok", s.opentrack === "çalışıyor" || s.opentrack === "zaten açık");
   $("ver").textContent = "v" + s.version;
@@ -177,7 +265,6 @@ window.kt?.onStatus(s => {
   $("src").textContent = n ? s.clients.map(c => c.label).join(", ") : "Kaynak yok";
   $("otDot").classList.toggle("ok", s.rate > 0);
   $("ot").textContent = `opentrack: ${s.rate} /sn`;
-  if (s.rate > 0 && s.last) for (const k of ["yaw","pitch","roll","x","y","z"]) $("v"+k).textContent = (+s.last[k]).toFixed(1);
   const key = s.phone.map(p => p.url).join();
   if (key !== shownUrls) {
     shownUrls = key;
@@ -190,7 +277,284 @@ window.kt?.onStatus(s => {
   $("errs").innerHTML = s.errors.map(e => `<div>${e}</div>`).join("");
 });
 
-window.kt?.onUpdate(u => {
+api?.onPose(p => {
+  lastPose = p;
+  for (const k of ["yaw", "pitch", "roll", "x", "y", "z"]) {
+    $("v" + k).textContent = (+p.out[k]).toFixed(1);
+    $("r" + k).textContent = "kafa " + (+p.raw[k]).toFixed(1);
+  }
+  wizSample(p.raw);
+});
+
+// ---------- profil düzenleme ----------
+const AX = [["yaw", "Yaw (sağ-sol)", "°"], ["pitch", "Pitch (yukarı-aşağı)", "°"], ["roll", "Roll (yana yatma)", "°"], ["x", "X (yana kayma)", "cm"], ["y", "Y (yukarı-aşağı)", "cm"], ["z", "Z (öne-arkaya)", "cm"]];
+let selAxis = "yaw";
+$("axRows").innerHTML = AX.map(([k, l, u]) => `<tr data-ax="${k}">
+  <td>${l}</td>
+  <td><input type="range" min="0" max="8" step="0.1" id="m_${k}"><b id="mv_${k}"></b></td>
+  <td><input type="range" min="0" max="1" step="0.05" id="c_${k}"><b id="cv_${k}"></b></td>
+  <td><input type="range" min="0" max="5" step="0.1" id="d_${k}"><b id="dv_${k}"></b></td></tr>`).join("");
+document.querySelectorAll("#axRows tr").forEach(tr => tr.onclick = () => { selAxis = tr.dataset.ax; markSel(); drawCurve(); });
+const markSel = () => document.querySelectorAll("#axRows tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.ax === selAxis));
+
+const prof = () => S.profiles[editName];
+function labels() {
+  const p = prof();
+  for (const [k, , u] of AX) {
+    $("mv_" + k).textContent = (+p.mult[k]).toFixed(1) + "x";
+    $("cv_" + k).textContent = Math.round(p.curve[k] * 100) + "%";
+    $("dv_" + k).textContent = (+p.dz[k]).toFixed(1) + u;
+  }
+  $("smoothV").textContent = Math.round(p.smooth * 100) + "%";
+}
+let profKey = "", activeName = "Varsayılan";
+function renderProfiles(active = activeName) {
+  activeName = active;
+  const names = Object.keys(S.profiles);
+  const key = names.join("\n") + "|" + active + "|" + editName;
+  if (key === profKey) return;          // açık listeyi her saniye yeniden çizme
+  profKey = key;
+  const sel = $("profSel");
+  sel.innerHTML = "";
+  for (const n of names) sel.add(new Option(n + (n === active ? "  ● şu an aktif" : ""), n));
+  sel.value = editName;
+}
+function renderProfile() {
+  const p = prof();
+  for (const [k] of AX) { $("m_" + k).value = p.mult[k]; $("c_" + k).value = p.curve[k]; $("d_" + k).value = p.dz[k]; }
+  $("smooth").value = p.smooth;
+  const def = editName === "Varsayılan";
+  $("exeRow").style.display = def ? "none" : "";
+  $("exes").value = p.exes.join(", ");
+  $("exeHelp").textContent = def ? "Varsayılan profil, listedeki hiçbir oyun açık değilken kullanılır." : "Oyunun .exe adı (Görev Yöneticisi → Ayrıntılar sekmesinde görünür). Birden fazlaysa virgülle ayırın.";
+  $("delProf").disabled = def;
+  labels(); markSel(); drawCurve();
+}
+let saveT = null, pending = null;   // henüz gönderilmemiş değişiklik (durum güncellemesi ezmesin)
+function saveProfile() {
+  labels(); drawCurve();
+  pending = { name: editName, data: prof() };
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { api?.setSettings({ profile: pending }); pending = null; }, 200);
+}
+for (const [k] of AX) {
+  $("m_" + k).oninput = e => { prof().mult[k] = +e.target.value; selAxis = k; markSel(); saveProfile(); };
+  $("c_" + k).oninput = e => { prof().curve[k] = +e.target.value; selAxis = k; markSel(); saveProfile(); };
+  $("d_" + k).oninput = e => { prof().dz[k] = +e.target.value; selAxis = k; markSel(); saveProfile(); };
+}
+$("smooth").oninput = e => { prof().smooth = +e.target.value; saveProfile(); };
+$("exes").onchange = () => { prof().exes = $("exes").value.split(",").map(s => s.trim()).filter(Boolean); saveProfile(); };
+$("profSel").onchange = () => { editName = $("profSel").value; renderProfile(); };
+$("newProf").onclick = () => { $("newRow").style.display = ""; $("newErr").textContent = ""; $("newName").value = ""; $("newName").focus(); };
+$("newCancel").onclick = () => { $("newRow").style.display = "none"; };
+$("newName").oninput = () => { $("newErr").textContent = ""; };
+$("newName").onkeydown = e => { if (e.key === "Enter") $("newOk").click(); };
+$("newOk").onclick = () => {
+  const name = $("newName").value.trim();
+  if (!name) { $("newErr").textContent = "Bir ad yazın."; return; }
+  if (S.profiles[name]) { $("newErr").textContent = "Bu adda bir profil zaten var."; return; }
+  S.profiles[name] = { ...structuredClone(prof()), exes: [] };
+  editName = name; renderProfiles(); renderProfile();
+  api?.setSettings({ profile: { name, data: S.profiles[name] } });
+  $("newRow").style.display = "none";
+  $("exes").focus();
+};
+$("delProf").onclick = () => {
+  if (editName === "Varsayılan" || !confirm(`"${editName}" profili silinsin mi?`)) return;
+  api?.setSettings({ deleteProfile: editName });
+  delete S.profiles[editName]; editName = "Varsayılan"; renderProfiles(); renderProfile();
+};
+$("resetProf").onclick = () => {
+  if (!confirm(`"${editName}" profilinin ayarları varsayılana dönsün mü?`)) return;
+  api?.resetSettings(editName);
+  setTimeout(renderProfile, 300);
+};
+
+// tepki eğrisi grafiği (pose.js'teki hesapla aynı)
+function shape(v, dz, c, R) {
+  const a = Math.max(0, Math.abs(v) - dz); if (a === 0) return 0;
+  const t = a / R; const g = t <= 1 ? (1 - c) * t + c * Math.pow(t, 2.5) : t;
+  return Math.sign(v) * g * R;
+}
+const LIMIT = { yaw: 180, pitch: 90, roll: 180, x: 75, y: 75, z: 75 };
+function drawCurve() {
+  if (!S) return;
+  const p = prof(), k = selAxis, cv = $("curve"), g = cv.getContext("2d");
+  const W = cv.width, H = cv.height, pad = 24;
+  const xmax = p.range[k] * 1.5, ymax = Math.max(10, Math.min(LIMIT[k], xmax * p.mult[k]));
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = "#2a303b"; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(pad, 4); g.lineTo(pad, H - pad); g.lineTo(W - 4, H - pad); g.stroke();
+  const X = v => pad + v / xmax * (W - pad - 6), Y = v => H - pad - v / ymax * (H - pad - 8);
+  // doğrusal referans
+  g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(xmax), Y(Math.min(ymax, xmax * p.mult[k]))); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = "#5b8cff"; g.lineWidth = 2; g.beginPath();
+  for (let i = 0; i <= 100; i++) {
+    const v = xmax * i / 100, o = Math.min(LIMIT[k], shape(v, p.dz[k], p.curve[k], p.range[k]) * p.mult[k]);
+    i ? g.lineTo(X(v), Y(o)) : g.moveTo(X(v), Y(o));
+  }
+  g.stroke();
+  const raw = lastPose.raw?.[k];
+  if (raw != null) {
+    const v = Math.min(xmax, Math.abs(raw)), o = Math.min(LIMIT[k], shape(v, p.dz[k], p.curve[k], p.range[k]) * p.mult[k]);
+    g.fillStyle = "#3ecf8e"; g.beginPath(); g.arc(X(v), Y(o), 5, 0, 7); g.fill();
+  }
+  g.fillStyle = "#8a93a3"; g.font = "11px Segoe UI";
+  const u = AX.find(a => a[0] === k)[2];
+  g.fillText(`kafa ${xmax.toFixed(0)}${u}`, W - 70, H - 8);
+  g.fillText(`oyun ${ymax.toFixed(0)}${u}`, pad + 4, 14);
+  $("curveLbl").textContent = `${AX.find(a => a[0] === k)[1]} — kesikli çizgi: eğrisiz. Satıra tıklayarak eksen seçin.`;
+}
+
+// ---------- 3B kafa önizleme ----------
+const head = (() => {
+  const L = [];   // çizgiler: nokta dizileri (kafa koordinatı: x sağ, y yukarı, z ileri)
+  const E = (lat, lon) => [0.78 * Math.cos(lat) * Math.sin(lon), 1.0 * Math.sin(lat), 0.9 * Math.cos(lat) * Math.cos(lon)];
+  for (let la = -60; la <= 60; la += 30) { const r = []; for (let lo = 0; lo <= 360; lo += 15) r.push(E(la * Math.PI / 180, lo * Math.PI / 180)); L.push({ p: r, c: "#3a4558" }); }
+  for (let lo = 0; lo < 360; lo += 30) { const r = []; for (let la = -90; la <= 90; la += 15) r.push(E(la * Math.PI / 180, lo * Math.PI / 180)); L.push({ p: r, c: "#3a4558" }); }
+  L.push({ p: [[0, 0.1, 0.9], [0, -0.15, 1.18], [0, -0.25, 0.92]], c: "#f5b84a", w: 3 });            // burun
+  for (const sx of [-0.3, 0.3]) { const r = []; for (let a = 0; a <= 360; a += 30) r.push([sx + 0.1 * Math.cos(a * Math.PI / 180), 0.25 + 0.06 * Math.sin(a * Math.PI / 180), 0.82]); L.push({ p: r, c: "#5b8cff", w: 2 }); }
+  const m = []; for (let a = -40; a <= 40; a += 10) m.push([0.35 * Math.sin(a * Math.PI / 180), -0.5, 0.78 * Math.cos(a * Math.PI / 180)]); L.push({ p: m, c: "#5b8cff", w: 2 });
+  return L;
+})();
+function drawHead() {
+  const cv = $("head"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const o = lastPose.out || { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0 };
+  const d = Math.PI / 180, ya = -o.yaw * d, pi = o.pitch * d, ro = o.roll * d;
+  const rot = ([x, y, z]) => {
+    let c = Math.cos(ro), s = Math.sin(ro); [x, y] = [x * c - y * s, x * s + y * c];          // roll
+    c = Math.cos(pi); s = Math.sin(pi); [y, z] = [y * c + z * s, -y * s + z * c];              // pitch (+ yukarı)
+    c = Math.cos(ya); s = Math.sin(ya); [x, z] = [x * c + z * s, -x * s + z * c];              // yaw (+ sağa)
+    return [x, y, z];
+  };
+  const sc = 72, cx = W / 2 + o.x * 2, cy = H / 2 + 6 - o.y * 2, zs = 1 + o.z / 60;
+  for (const l of head) {
+    g.strokeStyle = l.c; g.lineWidth = l.w || 1; g.beginPath();
+    l.p.forEach((pt, i) => {
+      const [x, y, z] = rot(pt), f = sc * zs * (3.2 / (3.2 - z));
+      i ? g.lineTo(cx - x * f, cy - y * f) : g.moveTo(cx - x * f, cy - y * f);   // kafaya karşıdan bakıyoruz
+    });
+    g.stroke();
+  }
+  g.fillStyle = "#8a93a3"; g.font = "11px Segoe UI";
+  g.fillText("oyuna giden hareket (karşıdan görünüm)", 8, H - 8);
+  if (S && $("pausePill").style.display === "") { g.fillStyle = "#f5b84a"; g.fillText("DURAKLATILDI", 8, 16); }
+}
+(function loop() { drawHead(); drawCurve(); requestAnimationFrame(loop); })();
+
+// ---------- tuşlar ----------
+$("centerBtn").onclick = () => api?.center();
+$("pauseBtn").onclick = () => api?.togglePause();
+$("centerKey").onchange = () => api?.setSettings({ centerKey: $("centerKey").value });
+$("pauseKey").onchange = () => api?.setSettings({ pauseKey: $("pauseKey").value });
+$("autoCenter").onchange = () => api?.setSettings({ autoCenter: +$("autoCenter").value });
+$("autoOt").onchange = () => api?.setSettings({ autoOpentrack: $("autoOt").checked });
+
+// direksiyon / joystick / gamepad tuşları (pencere arkadayken de okunur)
+let capture = null;
+const padPrev = {};
+const short = id => id.replace(/\(.*?\)/g, "").trim().slice(0, 40) || "Kumanda";
+function renderPads() {
+  for (const [k, b, l] of [["center", "padCenter", "padCenterL"], ["pause", "padPause", "padPauseL"]]) {
+    const v = S.pad[k];
+    $(b).textContent = capture === k ? "Bir tuşa basın…" : v ? "Değiştir" : "Tuş ata";
+    $(b).classList.toggle("wait", capture === k);
+    $(l).innerHTML = v ? `${short(v.id)} — tuş ${v.button + 1} <a href="#" data-clear="${k}">kaldır</a>` : "atanmadı";
+  }
+  document.querySelectorAll("[data-clear]").forEach(a => a.onclick = e => { e.preventDefault(); api?.setSettings({ pad: { [a.dataset.clear]: null } }); });
+}
+$("padCenter").onclick = () => { capture = capture === "center" ? null : "center"; renderPads(); };
+$("padPause").onclick = () => { capture = capture === "pause" ? null : "pause"; renderPads(); };
+setInterval(() => {
+  if (!S || !navigator.getGamepads) return;
+  for (const gp of navigator.getGamepads()) {
+    if (!gp) continue;
+    gp.buttons.forEach((b, i) => {
+      const key = gp.id + "#" + i, was = padPrev[key];
+      padPrev[key] = b.pressed;
+      if (!b.pressed || was) return;
+      if (capture) { api?.setSettings({ pad: { [capture]: { id: gp.id, button: i } } }); capture = null; return; }
+      const hit = v => v && v.id === gp.id && v.button === i;
+      if (hit(S.pad.center)) api?.center();
+      if (hit(S.pad.pause)) api?.togglePause();
+    });
+  }
+}, 16);
+
+// ---------- kalibrasyon sihirbazı ----------
+const STEPS = [
+  { t: "Ekrana dümdüz bakın", info: "Rahat oturun. 3 saniye sonra bu duruş merkez kabul edilecek.", center: true },
+  { t: "Başınızı rahatça SAĞA çevirin", info: "Gözleriniz hâlâ ekranı görebilecek kadar. Zorlamayın.", ax: "yaw", dir: 1 },
+  { t: "Şimdi SOLA çevirin", info: "Yine gözleriniz ekranda kalsın.", ax: "yaw", dir: -1 },
+  { t: "Başınızı YUKARI kaldırın", info: "Ekranın üst kenarını rahatça görebileceğiniz kadar.", ax: "pitch", dir: 1 },
+  { t: "Başınızı AŞAĞI indirin", info: "Ekranın alt kenarını rahatça görebileceğiniz kadar.", ax: "pitch", dir: -1 },
+];
+const TARGET = { wide: { yaw: 160, pitch: 75 }, narrow: { yaw: 100, pitch: 45 } };
+let W = null;   // sihirbaz durumu
+function wizShow(on) { $("wiz").classList.toggle("show", on); }
+function wizIntro() {
+  W = { step: -1, max: {}, mode: null };
+  $("wizTitle").textContent = "Kalibrasyon sihirbazı — " + editName;
+  $("wizSub").textContent = "Kafanızın rahat hareket aralığını ölçer ve bu profilin hassasiyetini ona göre ayarlar.";
+  $("wizText").innerHTML = 'Ne oynuyorsunuz?<div class="row" style="margin-top:12px"><button class="sec" id="wWide">✈️ Uçak / uzay (geniş bakış)</button><button class="sec" id="wNarrow">🏎️ Yarış / kamyon (dar bakış)</button></div>';
+  $("wizInfo").textContent = lastPose.raw ? "" : "Önce bir kaynak başlatın (iPhone, AirPods veya PC kamerası).";
+  $("wizBar").style.width = "0";
+  $("wizNext").style.display = "none";
+  $("wWide").onclick = () => { W.mode = "wide"; wizStep(0); };
+  $("wNarrow").onclick = () => { W.mode = "narrow"; wizStep(0); };
+  wizShow(true);
+}
+function wizStep(i) {
+  W.step = i; W.t0 = Date.now(); W.peak = 0;
+  const st = STEPS[i];
+  $("wizText").textContent = st.t;
+  $("wizInfo").textContent = st.info;
+  $("wizNext").style.display = "none";
+  clearInterval(W.timer);
+  W.timer = setInterval(() => {
+    const el = (Date.now() - W.t0) / 3000;
+    $("wizBar").style.width = Math.min(100, el * 100) + "%";
+    if (el < 1) return;
+    clearInterval(W.timer);
+    if (st.center) api?.center();
+    else {
+      if (W.peak < 3) { $("wizInfo").innerHTML = '<span class="err">Hareket algılanmadı — kaynak çalışıyor mu? Tekrar deneniyor…</span>'; setTimeout(() => wizStep(i), 1500); return; }
+      W.max[st.ax + st.dir] = W.peak;
+    }
+    i + 1 < STEPS.length ? setTimeout(() => wizStep(i + 1), st.center ? 700 : 300) : wizDone();
+  }, 50);
+}
+function wizSample(raw) {
+  if (!W || W.step < 0 || !raw) return;
+  const st = STEPS[W.step];
+  if (!st.ax) return;
+  const v = raw[st.ax] * st.dir;   // işaret ters olsa da çalışsın diye mutlak değer kullan
+  W.peak = Math.max(W.peak, Math.abs(v));
+  $("wizInfo").textContent = `${st.info}  —  ölçülen: ${W.peak.toFixed(1)}°`;
+}
+function wizDone() {
+  W.step = -1;   // ölçüm bitti; canlı veri sonuç yazısını ezmesin
+  const p = prof(), T = TARGET[W.mode], res = {};
+  for (const ax of ["yaw", "pitch"]) {
+    const R = Math.max(5, (W.max[ax + "1"] + W.max[ax + "-1"]) / 2);
+    res[ax] = { R, m: Math.min(8, Math.max(0.5, T[ax] / R)) };
+  }
+  $("wizText").textContent = "Tamam!";
+  $("wizInfo").innerHTML = `Rahat aralığınız: sağ-sol ±${res.yaw.R.toFixed(0)}°, yukarı-aşağı ±${res.pitch.R.toFixed(0)}°.<br>
+    Yeni hassasiyet: yaw ${res.yaw.m.toFixed(1)}x (oyunda ±${T.yaw}°), pitch ${res.pitch.m.toFixed(1)}x (oyunda ±${T.pitch}°).`;
+  $("wizNext").textContent = "Kaydet"; $("wizNext").style.display = "";
+  $("wizNext").onclick = () => {
+    for (const ax of ["yaw", "pitch"]) { p.range[ax] = +res[ax].R.toFixed(1); p.mult[ax] = +res[ax].m.toFixed(1); }
+    api?.setSettings({ profile: { name: editName, data: p } });
+    renderProfile(); W = null; wizShow(false);
+  };
+}
+$("wizBtn").onclick = wizIntro;
+$("wizCancel").onclick = () => { if (W) clearInterval(W.timer); W = null; wizShow(false); };
+
+// ---------- güncelleme ----------
+api?.onUpdate(u => {
   const b = $("upd"), t = $("updText"), btn = $("updBtn");
   btn.style.display = "none";
   if (u.s === "available") { b.classList.add("show"); t.textContent = `Yeni sürüm v${u.v} indiriliyor…`; }
@@ -198,7 +562,7 @@ window.kt?.onUpdate(u => {
   else if (u.s === "ready") { b.classList.add("show"); t.textContent = `v${u.v} hazır.`; btn.style.display = ""; }
   else b.classList.remove("show");
 });
-$("updBtn").onclick = () => window.kt.installUpdate();
+$("updBtn").onclick = () => api.installUpdate();
 </script>
 </body>
 </html>

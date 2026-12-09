@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("kt", {
   checkUpdate: () => ipcRenderer.send("check-update"),
   open: url => ipcRenderer.send("open", url),
   setSettings: s => ipcRenderer.send("set-settings", s),
-  resetSettings: () => ipcRenderer.send("reset-settings"),
+  onPose: cb => ipcRenderer.on("pose", (_e, d) => cb(d)),
+  resetSettings: name => ipcRenderer.send("reset-settings", name),
   center: () => ipcRenderer.send("center"),
+  togglePause: () => ipcRenderer.send("toggle-pause"),
 });

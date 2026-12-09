@@ -28,8 +28,14 @@ Windows "bilgisayarınızı korudu" derse: **Ek bilgi → Yine de çalıştır**
    **veya PC kamerası:** "PC kamerasını başlat" düğmesine basın.
 3. Oyunu açın, oyunda TrackIR'ı etkinleştirin. Bu kadar.
 
-- **Hassasiyet:** programdaki kaydırıcılarla (varsayılan yaw 3x, pitch 2.5x).
-- **Ortalama:** oyundayken **F12** (programdan değiştirilebilir) bakışı sıfırlar.
+- **Ortala:** oyundayken **F9** bakışı sıfırlar. **Duraklat:** **Scroll Lock** görüntüyü dondurur.
+  İkisi de programdan değiştirilebilir ve **direksiyon/joystick tuşuna** atanabilir ("Tuş ata" → kumandada tuşa basın).
+- **Kalibrasyon sihirbazı:** kafanızın rahat dönme aralığını ölçüp hassasiyeti otomatik ayarlar (uçak veya yarış modu).
+- **Profiller:** MSFS, Assetto Corsa, ACC, DCS ve ETS2/ATS için hazır profiller var; oyun açılınca ilgili profil
+  kendiliğinden seçilir. Kendi oyununuz için "+ Yeni profil" → oyunun `.exe` adını yazın.
+- Her eksen için **hassasiyet**, **eğri** (az hareket = hassas, çok hareket = hızlı) ve **ölü bölge**; ayrıca **yumuşatma**.
+- **Otomatik ortalama:** düz bakarken bakışı yavaşça merkeze çeker (AirPods kaymasına karşı).
+- **Canlı görünüm:** 3B kafa, oyuna gidecek hareketi gösterir; oyunu açmadan deneyebilirsiniz.
 
 ### AirPods ile kafa takibi (kamerasız)
 
@@ -49,7 +55,7 @@ Notlar:
 - Ücretsiz Apple ID ile uygulama **7 gün** çalışır; sonra Sideloadly ile tekrar yükleyin (ayarlar korunur).
 - AirPods **iPhone'a bağlı** olmalı (sensör verisi iPhone üzerinden gelir); oyun sesi PC'den gelir.
 - Sadece dönüş ölçülür (sağa-sola, yukarı-aşağı, yana yatma); öne-arka kayma yok.
-- Zamanla hafif kayma olabilir: ekrana düz bakarken **F12** (veya uygulamadaki **Ortala**).
+- Zamanla hafif kayma olabilir: ekrana düz bakarken **F9** veya atadığınız direksiyon tuşu (ya da uygulamadaki **Ortala**); **Otomatik ortalama** da yardımcı olur.
 - Bir eksen ters gidiyorsa uygulamadaki **Yönü ters çevir** anahtarlarını kullanın.
 - Ekran açık kalmalı; pil için **Ekranı karart** düğmesini kullanın.
 
