@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Kafa Takip</title>
+<style>
+  :root { --bg:#0e1116; --panel:#171b22; --text:#e8eaf0; --muted:#8a93a3; --ok:#3ecf8e; --bad:#ff5d5d; --acc:#5b8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;
+         padding:16px; padding-top:max(16px, env(safe-area-inset-top)); }
+  h1 { font-size:18px; margin:0 0 12px; display:flex; align-items:center; gap:10px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); display:inline-block; }
+  .dot.ok { background:var(--ok); }
+  .wrap { max-width:720px; margin:0 auto; display:grid; gap:12px; }
+  .card { background:var(--panel); border-radius:12px; padding:12px; }
+  .vid { position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:12px; overflow:hidden; }
+  video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+  #status { position:absolute; left:8px; bottom:8px; background:#000a; padding:4px 8px; border-radius:6px; font-size:13px; }
+  .vals { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; font-variant-numeric:tabular-nums; }
+  .vals div { background:#0b0e13; border-radius:8px; padding:6px 8px; }
+  .vals b { display:block; font-size:18px; }
+  .vals span { color:var(--muted); font-size:12px; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:10px; padding:14px; font-size:16px; font-weight:600; width:100%; }
+  button.sec { background:#2a303b; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .row label { display:flex; gap:6px; align-items:center; background:#0b0e13; padding:6px 10px; border-radius:8px; }
+  input[type=range] { flex:1; min-width:120px; }
+  select { background:#0b0e13; color:var(--text); border:1px solid #2a303b; border-radius:8px; padding:8px; width:100%; }
+  .muted { color:var(--muted); font-size:13px; }
+  .btns { display:grid; grid-template-columns:2fr 1fr; gap:8px; }
+  body.embed { padding:0; background:transparent; }
+  body.embed h1, body.embed #hide, body.embed .vals { display:none; }
+  body.embed .btns { grid-template-columns:1fr; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span id="conn" class="dot"></span> KafaTakip</h1>
+
+  <div class="vid">
+    <video id="v" playsinline muted autoplay></video>
+    <div id="status">Başlatılıyor…</div>
+  </div>
+
+  <div class="btns">
+    <button id="center">Ortala (merkez)</button>
+    <button id="hide" class="sec">Ekranı karart</button>
+  </div>
+
+  <div class="card vals">
+    <div><span>Yaw (sağ/sol)</span><b id="vyaw">0</b></div>
+    <div><span>Pitch (yukarı/aşağı)</span><b id="vpitch">0</b></div>
+    <div><span>Roll (yatırma)</span><b id="vroll">0</b></div>
+    <div><span>X cm</span><b id="vx">0</b></div>
+    <div><span>Y cm</span><b id="vy">0</b></div>
+    <div><span>Z cm</span><b id="vz">0</b></div>
+  </div>
+
+  <div class="card" style="display:grid;gap:10px">
+    <div class="row"><span style="width:90px">Yumuşatma</span><input id="smooth" type="range" min="0" max="100" value="50"></div>
+    <div class="row">
+      <span class="muted">Ters çevir:</span>
+      <label><input type="checkbox" data-inv="yaw">Yaw</label>
+      <label><input type="checkbox" data-inv="pitch">Pitch</label>
+      <label><input type="checkbox" data-inv="roll">Roll</label>
+      <label><input type="checkbox" data-inv="x">X</label>
+      <label><input type="checkbox" data-inv="y">Y</label>
+      <label><input type="checkbox" data-inv="z">Z</label>
+    </div>
+    <select id="cam"></select>
+    <div class="muted">Hassasiyet ve eğriler opentrack'ten ayarlanır. Oyundayken merkezlemek için opentrack'te bir "Center" kısayol tuşu atayın.</div>
+  </div>
+</div>
+
+<div id="black" style="display:none;position:fixed;inset:0;background:#000;z-index:9;color:#333;align-items:center;justify-content:center;font-size:14px">Takip devam ediyor — çıkmak için dokunun</div>
+
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from "/mp/vision_bundle.mjs";
+
+const $ = id => document.getElementById(id);
+if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
+const video = $("v"), statusEl = $("status");
+const KEYS = ["yaw","pitch","roll","x","y","z"];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("kt_"+k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("kt_"+k, JSON.stringify(v)); } catch {} }
+};
+
+// ---- ayarlar ----
+const inv = store.get("inv", {});
+document.querySelectorAll("[data-inv]").forEach(cb => {
+  cb.checked = !!inv[cb.dataset.inv];
+  cb.onchange = () => { inv[cb.dataset.inv] = cb.checked; store.set("inv", inv); };
+});
+const smoothEl = $("smooth");
+smoothEl.value = store.get("smooth", 50);
+smoothEl.oninput = () => store.set("smooth", +smoothEl.value);
+
+// ---- One Euro filtre ----
+class OneEuro {
+  constructor() { this.x = null; this.dx = 0; this.t = 0; }
+  alpha(cut, dt) { const r = 2*Math.PI*cut*dt; return r/(r+1); }
+  f(v, t, minCut, beta) {
+    if (this.x === null) { this.x = v; this.t = t; return v; }
+    const dt = Math.max(1e-3, t - this.t); this.t = t;
+    const dx = (v - this.x)/dt;
+    this.dx += this.alpha(1.0, dt)*(dx - this.dx);
+    const cut = minCut + beta*Math.abs(this.dx);
+    this.x += this.alpha(cut, dt)*(v - this.x);
+    return this.x;
+  }
+}
+const filters = Object.fromEntries(KEYS.map(k => [k, new OneEuro()]));
+
+// ---- WebSocket ----
+let ws = null;
+function connect() {
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.onopen = () => $("conn").classList.add("ok");
+  ws.onclose = () => { $("conn").classList.remove("ok"); setTimeout(connect, 1000); };
+  ws.onerror = () => ws.close();
+}
+connect();
+
+// ---- merkezleme ----
+let center = null, raw = null, autoCentered = false;
+const doCenter = () => { if (raw) center = { ...raw }; };
+$("center").onclick = doCenter;
+addEventListener("keydown", e => { if (e.code === "Space") { e.preventDefault(); doCenter(); } });
+
+// ---- ekranı açık tut / karart ----
+let wakeLock = null;
+async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+$("hide").onclick = () => { $("black").style.display = "flex"; };
+$("black").onclick = () => { $("black").style.display = "none"; };
+
+// ---- kamera ----
+let stream = null;
+async function startCam(deviceId) {
+  stream?.getTracks().forEach(t => t.stop());
+  const v = { width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:60} };
+  if (deviceId) v.deviceId = { exact: deviceId }; else v.facingMode = "user";
+  stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false });
+  video.srcObject = stream;
+  await video.play();
+  const sel = $("cam");
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const cur = stream.getVideoTracks()[0].getSettings().deviceId;
+  sel.innerHTML = devs.map((d,i) => `<option value="${d.deviceId}" ${d.deviceId===cur?"selected":""}>${d.label || "Kamera "+(i+1)}</option>`).join("");
+  sel.onchange = () => { store.set("cam", sel.value); startCam(sel.value).catch(err); };
+}
+
+function err(e) { statusEl.textContent = "Hata: " + (e?.message || e); console.error(e); }
+
+// ---- rotasyon matrisinden açı ----
+const DEG = 180/Math.PI;
+function pose(m) {
+  // m: 4x4, sütun öncelikli (column-major). r(i,j) = m[j*4+i]
+  const r = (i,j) => m[j*4+i];
+  const pitch = Math.asin(Math.max(-1, Math.min(1, -r(1,2)))) * DEG;
+  const yaw   = Math.atan2(r(0,2), r(2,2)) * DEG;
+  const roll  = Math.atan2(r(1,0), r(1,1)) * DEG;
+  return { yaw, pitch, roll, x: m[12], y: m[13], z: m[14] };
+}
+
+let landmarker, lastVideoTime = -1, frames = 0, fpsT = performance.now(), fps = 0, lost = 0;
+async function init() {
+  if (!window.isSecureContext) throw new Error("Güvenli bağlantı yok (https gerekli).");
+  statusEl.textContent = "Kamera açılıyor…";
+  await startCam(store.get("cam", null)).catch(() => startCam(null));
+  statusEl.textContent = "Model yükleniyor…";
+  const files = await FilesetResolver.forVisionTasks(location.origin + "/mp/wasm");
+  const opts = d => ({
+    baseOptions: { modelAssetPath: "/models/face_landmarker.task", delegate: d },
+    runningMode: "VIDEO", numFaces: 1, outputFacialTransformationMatrixes: true
+  });
+  try { landmarker = await FaceLandmarker.createFromOptions(files, opts("GPU")); }
+  catch { landmarker = await FaceLandmarker.createFromOptions(files, opts("CPU")); }
+  keepAwake();
+  loop();
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  if (video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const now = performance.now();
+  const res = landmarker.detectForVideo(video, now);
+  frames++;
+  if (now - fpsT > 1000) { fps = frames*1000/(now-fpsT); frames = 0; fpsT = now; }
+
+  const mat = res.facialTransformationMatrixes?.[0];
+  if (!mat) { lost++; statusEl.textContent = `Yüz bulunamadı · ${fps.toFixed(0)} fps`; return; }
+  lost = 0;
+  raw = pose(mat.data);
+  if (!center) { if (!autoCentered && frames > 15) { doCenter(); autoCentered = true; } else return; }
+
+  const s = +smoothEl.value / 100;              // 0 = hızlı, 1 = çok yumuşak
+  const minCut = 3.0 * Math.pow(1 - s, 2) + 0.15;
+  const beta = 0.02;
+  const t = now / 1000, out = {};
+  for (const k of KEYS) {
+    let v = raw[k] - center[k];
+    if (k === "yaw") v = ((v + 540) % 360) - 180;
+    if (k === "z") v = -v;                     // öne eğilince +z
+    if (inv[k]) v = -v;
+    out[k] = filters[k].f(v, t, minCut, beta * (k.length === 1 ? 2 : 1));
+  }
+  for (const k of KEYS) $("v"+k).textContent = out[k].toFixed(1);
+  statusEl.textContent = `Takip ediliyor · ${fps.toFixed(0)} fps`;
+  if (ws?.readyState === 1) ws.send(JSON.stringify(out));
+}
+
+init().catch(err);
+</script>
+</body>
+</html>

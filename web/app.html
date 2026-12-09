@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kafa Takip</title>
+<style>
+  :root { --bg:#0e1116; --panel:#171b22; --panel2:#0b0e13; --text:#e8eaf0; --muted:#8a93a3; --ok:#3ecf8e; --bad:#ff5d5d; --acc:#5b8cff; --warn:#f5b84a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI",system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid #222834; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .ver { color:var(--muted); font-size:12px; }
+  header .sp { flex:1; }
+  .pill { display:inline-flex; align-items:center; gap:6px; background:var(--panel); padding:5px 10px; border-radius:20px; font-size:13px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--bad); }
+  .dot.ok { background:var(--ok); }
+  main { display:grid; grid-template-columns: 1fr 1fr; gap:16px; padding:16px 20px; }
+  .card { background:var(--panel); border-radius:12px; padding:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  .muted { color:var(--muted); }
+  .small { font-size:12.5px; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:9px 14px; font:inherit; font-weight:600; cursor:pointer; }
+  button.sec { background:#2a303b; }
+  button:hover { filter:brightness(1.1); }
+  .qr { display:flex; gap:16px; align-items:center; }
+  .qr img { width:170px; height:170px; border-radius:8px; background:#fff; padding:6px; }
+  .url { font-family:Consolas,monospace; font-size:15px; background:var(--panel2); padding:6px 10px; border-radius:6px; user-select:all; display:inline-block; margin:4px 0; }
+  ol { margin:6px 0 0; padding-left:20px; } li { margin:3px 0; }
+  iframe { width:100%; height:520px; border:0; border-radius:10px; background:#000; }
+  .vals { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; font-variant-numeric:tabular-nums; }
+  .vals div { background:var(--panel2); border-radius:8px; padding:6px 8px; }
+  .vals b { display:block; font-size:17px; }
+  .vals span { color:var(--muted); font-size:11.5px; }
+  .full { grid-column: 1 / -1; }
+  .banner { display:none; background:#1d2a45; border:1px solid var(--acc); border-radius:10px; padding:10px 14px; align-items:center; gap:12px; margin:12px 20px 0; }
+  .banner.show { display:flex; }
+  .err { color:var(--bad); }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } .vals { grid-template-columns:repeat(3,1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kafa Takip</h1><span class="ver" id="ver"></span>
+  <span class="sp"></span>
+  <span class="pill"><span class="dot" id="srcDot"></span><span id="src">Kaynak yok</span></span>
+  <span class="pill"><span class="dot" id="otDot"></span><span id="ot">opentrack: 0 /sn</span></span>
+</header>
+
+<div class="banner" id="upd"><span id="updText"></span><span class="sp" style="flex:1"></span><button id="updBtn" style="display:none">Yeniden başlat ve güncelle</button></div>
+
+<main>
+  <section class="card">
+    <h2>📱 iPhone ile</h2>
+    <div class="qr">
+      <img id="qr" alt="QR kod">
+      <div>
+        <div class="muted small">iPhone kamerasıyla bu QR'ı okutun veya Safari'de açın:</div>
+        <div id="urls"></div>
+        <div class="muted small" style="margin-top:6px">Telefon ve bu PC aynı Wi-Fi/ağda olmalı.</div>
+      </div>
+    </div>
+    <ol class="small">
+      <li>"Bu bağlantı gizli değil" çıkarsa: <b>Ayrıntıları Göster → bu web sitesini ziyaret et</b>.</li>
+      <li>Kamera iznine <b>İzin Ver</b>.</li>
+      <li>Telefonu monitörün üstüne/altına, yüzünüze bakacak şekilde sabitleyin.</li>
+    </ol>
+    <div id="errs" class="err small"></div>
+  </section>
+
+  <section class="card">
+    <h2>🖥️ Bu PC'nin kamerası ile</h2>
+    <p class="muted small" style="margin-top:0">Webcam'iniz varsa telefon olmadan da kullanabilirsiniz.</p>
+    <button id="pcBtn">PC kamerasını başlat</button>
+    <div id="pcWrap" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Canlı veri</h2>
+    <div class="vals">
+      <div><span>Yaw</span><b id="vyaw">–</b></div>
+      <div><span>Pitch</span><b id="vpitch">–</b></div>
+      <div><span>Roll</span><b id="vroll">–</b></div>
+      <div><span>X cm</span><b id="vx">–</b></div>
+      <div><span>Y cm</span><b id="vy">–</b></div>
+      <div><span>Z cm</span><b id="vz">–</b></div>
+    </div>
+  </section>
+
+  <section class="card full">
+    <h2>🎮 Oyunlara bağlama (opentrack)</h2>
+    <ol class="small">
+      <li><b>opentrack</b>'i kurun (ücretsiz) <button class="sec" data-open="https://github.com/opentrack/opentrack/releases/latest">İndir</button></li>
+      <li>opentrack'te <b>Input: UDP over network</b> (port 4242), <b>Output: freetrack 2.0 Enhanced</b> seçip <b>Start</b>'a basın.</li>
+      <li>Options → Shortcuts'tan <b>Center</b> için bir tuş atayın (oyunda bakışı sıfırlar). Hassasiyeti Mapping eğrilerinden ayarlayın.</li>
+      <li>Oyunda TrackIR'ı açın — <b>MSFS 2024/2020</b>, <b>Assetto Corsa</b>, ACC, DCS, ETS2, iRacing ve TrackIR destekleyen diğer oyunlar.</li>
+    </ol>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => window.kt?.open(b.dataset.open));
+
+let pcOn = false;
+$("pcBtn").onclick = () => {
+  pcOn = !pcOn;
+  $("pcWrap").innerHTML = pcOn ? '<iframe src="/?embed=1" allow="camera; screen-wake-lock"></iframe>' : "";
+  $("pcBtn").textContent = pcOn ? "PC kamerasını durdur" : "PC kamerasını başlat";
+  $("pcBtn").className = pcOn ? "sec" : "";
+};
+
+let shownUrls = "";
+window.kt?.onStatus(s => {
+  $("ver").textContent = "v" + s.version;
+  const n = s.clients.length;
+  $("srcDot").classList.toggle("ok", n > 0);
+  $("src").textContent = n ? s.clients.map(c => c.label).join(", ") : "Kaynak yok";
+  $("otDot").classList.toggle("ok", s.rate > 0);
+  $("ot").textContent = `opentrack: ${s.rate} /sn`;
+  if (s.rate > 0 && s.last) for (const k of ["yaw","pitch","roll","x","y","z"]) $("v"+k).textContent = (+s.last[k]).toFixed(1);
+  const key = s.phone.map(p => p.url).join();
+  if (key !== shownUrls) {
+    shownUrls = key;
+    $("qr").src = s.phone[0]?.qr || "";
+    $("urls").innerHTML = s.phone.length ? s.phone.map(p => `<div class="url">${p.url}</div>`).join("") : '<div class="err">Ağ bağlantısı bulunamadı</div>';
+  }
+  $("errs").innerHTML = s.errors.map(e => `<div>${e}</div>`).join("");
+});
+
+window.kt?.onUpdate(u => {
+  const b = $("upd"), t = $("updText"), btn = $("updBtn");
+  btn.style.display = "none";
+  if (u.s === "available") { b.classList.add("show"); t.textContent = `Yeni sürüm v${u.v} indiriliyor…`; }
+  else if (u.s === "progress") { b.classList.add("show"); t.textContent = `Güncelleme indiriliyor… %${u.p}`; }
+  else if (u.s === "ready") { b.classList.add("show"); t.textContent = `v${u.v} hazır.`; btn.style.display = ""; }
+  else b.classList.remove("show");
+});
+$("updBtn").onclick = () => window.kt.installUpdate();
+</script>
+</body>
+</html>

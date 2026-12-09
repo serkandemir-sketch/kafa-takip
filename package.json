@@ -1,0 +1,73 @@
+{
+  "name": "kafa-takip",
+  "productName": "Kafa Takip",
+  "version": "1.0.0",
+  "description": "iPhone veya webcam ile kafa takibi (opentrack / TrackIR uyumlu)",
+  "main": "main.js",
+  "author": "serkandemir-sketch",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/serkandemir-sketch/kafa-takip.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.14",
+    "electron-updater": "^6.8.11",
+    "qrcode": "^1.5.4",
+    "selfsigned": "^2.4.1",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.serkandemir.kafatakip",
+    "productName": "Kafa Takip",
+    "artifactName": "Kafa-Takip-Kurulum-${version}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "web/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Kafa Takip",
+      "language": "1055"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "serkandemir-sketch",
+        "repo": "kafa-takip",
+        "releaseType": "release"
+      }
+    ]
+  }
+}
