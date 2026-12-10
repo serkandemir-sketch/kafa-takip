@@ -390,17 +390,47 @@ ipcMain.on("reset-settings", (_e, name) => {
   saveSettings(); pushStatus();
 });
 // ---------- güncelleme ----------
+// Akış: yeni sürüm bulunur → kullanıcıya sorulur → kabul edince arka planda iner →
+// program kapanınca sessizce kurulur (veya "Şimdi yeniden başlat" ile hemen).
+let upd = { s: "idle" };   // son durum (pencere sonradan yüklenirse tekrar gönderilir)
+function sendUpdate(s, extra = {}) {
+  upd = { s, ...extra };
+  if (win && !win.isDestroyed()) win.webContents.send("update", upd);
+}
+const plainNotes = n => String(Array.isArray(n) ? n.map(x => x.note).join("\n") : n || "")
+  .replace(/<li[^>]*>/gi, "• ").replace(/<\/(p|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+  .replace(/\**Full Changelog\**:?.*$/is, "").replace(/\n\s*\n+/g, "\n").trim().slice(0, 1200);
+
 function setupUpdater() {
-  if (!app.isPackaged) return;
-  const send = (s, extra = {}) => win && !win.isDestroyed() && win.webContents.send("update", { s, ...extra });
-  autoUpdater.on("checking-for-update", () => send("checking"));
-  autoUpdater.on("update-available", i => send("available", { v: i.version }));
-  autoUpdater.on("update-not-available", () => send("none"));
-  autoUpdater.on("download-progress", p => send("progress", { p: Math.round(p.percent) }));
-  autoUpdater.on("update-downloaded", i => send("ready", { v: i.version }));
-  autoUpdater.on("error", e => send("error", { m: String(e?.message || e).slice(0, 200) }));
-  ipcMain.on("install-update", () => autoUpdater.quitAndInstall(false, true));
+  // KT_TEST_UPDATE=1: geliştirirken paketlenmemiş uygulamada güncellemeyi denemek için
+  const test = !app.isPackaged && process.env.KT_TEST_UPDATE === "1";
+  if (!app.isPackaged && !test) return;
+  if (test) autoUpdater.forceDevUpdateConfig = true;
+  autoUpdater.autoDownload = false;          // önce kullanıcıya sor
+  autoUpdater.autoInstallOnAppQuit = true;   // indirildiyse kapanışta sessizce kur
+  let downloading = false;
+  autoUpdater.on("update-available", i => {
+    if (downloading || upd.s === "ready") return;
+    sendUpdate("ask", { v: i.version, notes: plainNotes(i.releaseNotes) });
+    if (win && !win.isDestroyed() && !win.isFocused()) win.flashFrame(true);   // görev çubuğunda yanıp sönsün
+  });
+  autoUpdater.on("download-progress", p => sendUpdate("progress", { v: upd.v, p: Math.round(p.percent) }));
+  autoUpdater.on("update-downloaded", i => { downloading = false; sendUpdate("ready", { v: i.version }); });
+  autoUpdater.on("error", e => {
+    if (!downloading) return;                // arka plan kontrol hataları (internet yok vb.) kullanıcıyı rahatsız etmesin
+    downloading = false;
+    sendUpdate("error", { v: upd.v, m: String(e?.message || e).slice(0, 200) });
+  });
+  ipcMain.on("download-update", () => {
+    if (downloading) return;
+    downloading = true;
+    sendUpdate("progress", { v: upd.v, p: 0 });
+    autoUpdater.downloadUpdate().catch(() => {});
+  });
+  ipcMain.on("dismiss-update", () => sendUpdate("later", { v: upd.v }));
+  ipcMain.on("install-update", () => setImmediate(() => autoUpdater.quitAndInstall(true, true)));
   ipcMain.on("check-update", () => autoUpdater.checkForUpdates().catch(() => {}));
+  ipcMain.on("get-update", () => sendUpdate(upd.s, upd));
   autoUpdater.checkForUpdates().catch(() => {});
   setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
 }
@@ -417,7 +447,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, backgroundThrottling: false },
   });
   win.loadURL(`http://127.0.0.1:${HTTP_PORT}/app.html`);
-  win.webContents.on("did-finish-load", pushStatus);
+  win.webContents.on("did-finish-load", () => { pushStatus(); if (upd.s !== "idle") sendUpdate(upd.s, upd); });
+  win.on("focus", () => win.flashFrame(false));
   win.on("closed", () => { win = null; });
 }
 

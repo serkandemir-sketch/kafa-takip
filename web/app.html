@@ -19,6 +19,7 @@
   .card { background:var(--panel); border-radius:12px; padding:16px; }
   .card h2 { font-size:15px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
   .muted { color:var(--muted); }
+  a { color:#8fb0ff; }
   .small { font-size:12.5px; }
   button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:9px 14px; font:inherit; font-weight:600; cursor:pointer; }
   button.sec { background:#2a303b; }
@@ -73,7 +74,28 @@
   <span class="pill"><span class="dot" id="otDot"></span><span id="ot">opentrack: 0 /sn</span></span>
 </header>
 
-<div class="banner" id="upd"><span id="updText"></span><span class="sp" style="flex:1"></span><button id="updBtn" style="display:none">Yeniden başlat ve güncelle</button></div>
+<div class="banner" id="upd">
+  <div style="flex:1">
+    <div id="updText"></div>
+    <div class="bar" style="display:none; margin:6px 0 0; height:6px"><div id="updBar"></div></div>
+  </div>
+  <button id="updBtn" style="display:none"></button>
+</div>
+
+<div class="overlay" id="updAsk">
+  <div class="wiz">
+    <h3>🎉 Yeni sürüm var: <span id="updVer"></span></h3>
+    <div class="muted small">Şu an kullandığınız: <span id="updCur"></span></div>
+    <div class="small" style="margin-top:12px; font-weight:600">Yenilikler</div>
+    <pre id="updNotes" style="white-space:pre-wrap; font:12.5px/1.5 'Segoe UI',sans-serif; background:var(--panel2); border-radius:8px; padding:10px; max-height:220px; overflow:auto; margin:6px 0 0"></pre>
+    <p class="muted small">Güncelleme arka planda iner, bu sırada programı kullanmaya devam edebilirsiniz.
+      İnince program kapandığında kendiliğinden kurulur.</p>
+    <div class="row" style="justify-content:flex-end">
+      <button class="sec" id="updNo">Sonra</button>
+      <button id="updYes">Güncelle</button>
+    </div>
+  </div>
+</div>
 
 <main>
   <section class="card">
@@ -554,15 +576,31 @@ $("wizBtn").onclick = wizIntro;
 $("wizCancel").onclick = () => { if (W) clearInterval(W.timer); W = null; wizShow(false); };
 
 // ---------- güncelleme ----------
+// yeni sürüm → sor; kabul → arka planda indir (program kullanılmaya devam eder) → kapanışta kurulur
+let updAction = null;
 api?.onUpdate(u => {
-  const b = $("upd"), t = $("updText"), btn = $("updBtn");
-  btn.style.display = "none";
-  if (u.s === "available") { b.classList.add("show"); t.textContent = `Yeni sürüm v${u.v} indiriliyor…`; }
-  else if (u.s === "progress") { b.classList.add("show"); t.textContent = `Güncelleme indiriliyor… %${u.p}`; }
-  else if (u.s === "ready") { b.classList.add("show"); t.textContent = `v${u.v} hazır.`; btn.style.display = ""; }
+  const b = $("upd"), t = $("updText"), btn = $("updBtn"), bar = $("updBar");
+  $("updAsk").classList.toggle("show", u.s === "ask");
+  if (u.s === "ask") {
+    $("updVer").textContent = `v${u.v}`;
+    $("updCur").textContent = $("ver").textContent || "";
+    $("updNotes").textContent = u.notes || "Hata düzeltmeleri ve iyileştirmeler.";
+    $("updNotes").style.display = "";
+  }
+  const show = (text, btnText, action, pct) => {
+    b.classList.add("show"); t.textContent = text;
+    btn.style.display = btnText ? "" : "none"; btn.textContent = btnText || ""; updAction = action;
+    bar.parentElement.style.display = pct == null ? "none" : ""; bar.style.width = (pct || 0) + "%";
+  };
+  if (u.s === "progress") show(`v${u.v} arka planda indiriliyor… %${u.p} — programı kullanmaya devam edebilirsiniz.`, null, null, u.p);
+  else if (u.s === "ready") show(`✅ v${u.v} indirildi. Programı kapattığınızda kendiliğinden kurulacak.`, "Şimdi yeniden başlat", () => api.installUpdate());
+  else if (u.s === "later") show(`v${u.v} güncellemesi bekliyor.`, "Güncelle", () => api.downloadUpdate());
+  else if (u.s === "error") show(`Güncelleme indirilemedi (${u.m}).`, "Tekrar dene", () => api.downloadUpdate());
   else b.classList.remove("show");
 });
-$("updBtn").onclick = () => api.installUpdate();
+$("updBtn").onclick = () => updAction?.();
+$("updYes").onclick = () => { $("updAsk").classList.remove("show"); api.downloadUpdate(); };
+$("updNo").onclick = () => { $("updAsk").classList.remove("show"); api.dismissUpdate(); };
 </script>
 </body>
 </html>
